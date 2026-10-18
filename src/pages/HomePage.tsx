@@ -1,38 +1,25 @@
-import { Link } from 'react-router-dom'
+import HeroSection from '../components/home/HeroSection'
+import AboutSection from '../components/home/AboutSection'
+import CareHighlights from '../components/home/CareHighlights'
+import CTASection from '../components/home/CTASection'
+import Reveal from '../components/ui/Reveal'
 
 export default function HomePage() {
   return (
-    <section className="bg-[#D5E6E4] px-6 py-20 sm:py-28">
-      <div className="mx-auto max-w-7xl">
-        <p className="font-semibold uppercase tracking-widest text-[#A44829]">
-          Healthcare made simpler
-        </p>
+    <>
+      <HeroSection />
 
-        <h1 className="mt-4 max-w-3xl text-4xl font-bold sm:text-6xl">
-          Better care starts with the right appointment.
-        </h1>
+      <Reveal as="section">
+        <AboutSection />
+      </Reveal>
 
-        <p className="mt-6 max-w-xl text-lg text-[#57606D]">
-          Explore clinic services, find a doctor, and manage
-          your appointments in one place.
-        </p>
+      <Reveal as="section" delay={80}>
+        <CareHighlights />
+      </Reveal>
 
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link
-            to="/doctors"
-            className="rounded-lg bg-[#A44829] px-5 py-3 font-semibold text-white"
-          >
-            Find a Doctor
-          </Link>
-
-          <Link
-            to="/services"
-            className="rounded-lg border border-[#57606D] px-5 py-3 font-semibold"
-          >
-            Explore Services
-          </Link>
-        </div>
-      </div>
-    </section>
+      <Reveal as="section" delay={80}>
+        <CTASection />
+      </Reveal>
+    </>
   )
 }

@@ -1,1 +1,264 @@
 @import "tailwindcss";
+
+/* ========================================
+   CarePoint — Global Typography
+   ======================================== */
+
+:root {
+  font-family: "Inter", sans-serif;
+
+  --font-heading: "Manrope", sans-serif;
+  --font-body: "Inter", sans-serif;
+  --font-accent: "DM Sans", sans-serif;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Base page styles */
+html {
+  font-family: var(--font-body);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  font-family: var(--font-body);
+}
+
+/* Headings */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-heading);
+}
+
+/* Form controls inherit the surrounding typography */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+/* Optional typography utilities */
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+.font-accent {
+  font-family: var(--font-accent);
+}
+
+
+
+/* ========================================
+   CarePoint — Motion System
+   ======================================== */
+
+/* Shared motion timing */
+:root {
+  --motion-fast: 160ms;
+  --motion-normal: 240ms;
+  --motion-slow: 400ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* Smooth feedback for interactive elements */
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
+  transition:
+    color var(--motion-normal) var(--motion-ease),
+    background-color var(--motion-normal) var(--motion-ease),
+    border-color var(--motion-normal) var(--motion-ease),
+    box-shadow var(--motion-normal) var(--motion-ease),
+    opacity var(--motion-normal) var(--motion-ease);
+}
+
+/* Reusable button animation */
+.motion-button {
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-normal) var(--motion-ease),
+    background-color var(--motion-normal) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .motion-button:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+}
+
+.motion-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Doctor cards and other content cards */
+.motion-card {
+  transition:
+    transform var(--motion-normal) var(--motion-ease),
+    box-shadow var(--motion-normal) var(--motion-ease),
+    border-color var(--motion-normal) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .motion-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 28px rgb(16 25 34 / 8%);
+  }
+}
+
+/* Navigation link feedback */
+.motion-link {
+  transition:
+    color var(--motion-normal) var(--motion-ease),
+    opacity var(--motion-normal) var(--motion-ease);
+}
+
+/* Reusable fade-and-rise animation */
+@keyframes carepoint-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-enter {
+  animation: carepoint-enter 550ms var(--motion-ease) both;
+}
+
+/* Staggered entrance for hero content */
+.animate-enter-delay-1 {
+  animation-delay: 100ms;
+}
+
+.animate-enter-delay-2 {
+  animation-delay: 200ms;
+}
+
+.animate-enter-delay-3 {
+  animation-delay: 300ms;
+}
+
+/* Accessible motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+
+/* ========================================
+   CarePoint — Site-wide Page Motion
+   ======================================== */
+
+.page-transition {
+  animation: carepoint-page-enter 320ms
+    cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes carepoint-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Consistent feedback for controls across every page */
+button,
+[role="button"] {
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    color var(--motion-normal) var(--motion-ease),
+    background-color var(--motion-normal) var(--motion-ease),
+    border-color var(--motion-normal) var(--motion-ease),
+    box-shadow var(--motion-normal) var(--motion-ease),
+    opacity var(--motion-normal) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):hover,
+  [role="button"]:not([aria-disabled="true"]):hover {
+    box-shadow: 0 4px 12px rgb(16 25 34 / 8%);
+  }
+
+  .page-transition a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Smooth keyboard focus */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #A44829;
+  outline-offset: 3px;
+}
+
+/* Respect accessibility preferences */
+@media (prefers-reduced-motion: reduce) {
+  .page-transition {
+    animation: none;
+    transform: none;
+  }
+}
+
+
+
+/* CarePoint — Scroll Reveal */
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 550ms var(--motion-ease),
+    transform 550ms var(--motion-ease);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.reveal.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .reveal.reveal-visible {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
