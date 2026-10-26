@@ -103,7 +103,7 @@ export default function SiteFooter() {
 
         <div className="mt-10 flex flex-col gap-3 border-t border-[#DCE5E2] pt-6 text-xs leading-5 text-[#57606D] sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} CarePoint Clinic Appointment System.
+            © {new Date().getFullYear()} CarePoint Clinic Appointment System | NexGenDev.All rights reserved.
           </p>
           <p>Designed to make appointment management simpler.</p>
         </div>
