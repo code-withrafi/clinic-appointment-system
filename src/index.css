@@ -262,3 +262,65 @@ textarea:focus-visible,
     transition: none;
   }
 }
+
+
+
+/* ========================================
+   CarePoint — Health-Bot Chat
+   ======================================== */
+
+/* Chat panel entrance */
+@keyframes carepoint-chat-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.chat-panel-enter {
+  animation: carepoint-chat-enter var(--motion-normal) var(--motion-ease) both;
+  transform-origin: bottom right;
+}
+
+/* Typing indicator dots */
+@keyframes carepoint-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.typing-dot {
+  animation: carepoint-typing 1.2s var(--motion-ease) infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-panel-enter {
+    animation: none;
+  }
+
+  .typing-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
