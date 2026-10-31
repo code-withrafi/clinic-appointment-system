@@ -1,361 +1,636 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import type { FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Bot,
-  CalendarCheck,
-  Clock,
-  MessageCircleHeart,
-  Phone,
-  SendHorizontal,
+  CalendarDays,
+  MessageCircle,
+  Send,
   Stethoscope,
-  Trash2,
-  User,
+  UserRound,
   X,
 } from 'lucide-react'
-import { useAuth } from '../../contexts/AuthContext'
 
-const API_BASE: string =
-  import.meta.env.VITE_HEALTHBOT_API_URL ?? 'http://127.0.0.1:8000'
-const STORAGE_KEY = 'healthbot-messages'
+import { searchDoctors } from '../../lib/doctorSearch'
+import type { Doctor } from '../../lib/doctorSearch'
 
-type BotAction = { label: string; to: string }
+type ChatLink = {
+  label: string
+  to: string
+}
 
-type Message = {
-  from: 'bot' | 'me'
+type ChatMessage = {
+  id: number
+  sender: 'bot' | 'patient'
   text: string
-  time: number
-  action?: BotAction
+  links?: ChatLink[]
+  doctors?: Doctor[]
 }
 
-type Reply = { text: string; action?: BotAction }
-
-const FALLBACK_REPLY: Reply = {
-  text: "I'm not sure about that. Try asking about appointments, doctors, or our clinic services.",
+type PredictionResponse = {
+  intent: string
+  confidence: number
+  handled: boolean
+  reason: string
 }
 
-const INTENT_REPLIES: Record<string, Reply> = {
-  greeting: {
-    text: 'Hello! I can help you book appointments, find doctors, or answer questions about our clinic.',
-  },
-  thanks: {
-    text: "You're welcome! Let me know if there's anything else I can help with.",
-  },
-  book_appointment: {
-    text: 'You can book an appointment in under a minute — pick a doctor and a time that suits you.',
-    action: { label: 'Book an appointment', to: '/book' },
-  },
-  find_doctor: {
-    text: 'Browse our doctors by specialty and see their profiles, experience, and availability.',
-    action: { label: 'Browse doctors', to: '/doctors' },
-  },
-  cancel_appointment: {
-    text: 'You can cancel an upcoming appointment from your appointments page.',
-    action: { label: 'My appointments', to: '/patient/appointments' },
-  },
-  reschedule_appointment: {
-    text: 'To reschedule, open your appointments page and choose a new time for your visit.',
-    action: { label: 'My appointments', to: '/patient/appointments' },
-  },
-  view_appointments: {
-    text: 'All of your upcoming and past appointments are listed on your appointments page.',
-    action: { label: 'View my appointments', to: '/patient/appointments' },
-  },
-  account_access: {
-    text: 'Having trouble signing in? You can reset your password from the login page, or create a new account.',
-    action: { label: 'Go to login', to: '/login' },
-  },
-  profile_help: {
-    text: 'You can view and update your personal details on your profile page.',
-    action: { label: 'Open my profile', to: '/profile' },
-  },
-  services_info: {
-    text: 'We offer general consultations, specialist visits, diagnostics, and follow-up care.',
-    action: { label: 'See our services', to: '/services' },
-  },
-  clinic_info: {
-    text: 'Our clinic is open Monday to Saturday, 8:00–20:00. You can reach us through the contact details in the footer below.',
-  },
-  medical_advice: {
-    text: "I can't give medical advice, but our doctors can. Book a consultation and they'll be happy to help.",
-    action: { label: 'Book a consultation', to: '/book' },
-  },
-  emergency: {
-    text: 'This sounds like an emergency. Please call emergency services or go to the nearest emergency room immediately — I cannot handle emergencies.',
-  },
-}
+const API_URL = 'http://127.0.0.1:8000/predict'
 
-const QUICK_REPLIES = [
-  { label: 'Book appointment', text: 'I want to book an appointment', Icon: CalendarCheck },
-  { label: 'Find a doctor', text: 'Help me find a doctor', Icon: Stethoscope },
-  { label: 'Opening hours', text: 'What are your opening hours?', Icon: Clock },
-  { label: 'Emergency', text: 'I have a medical emergency', Icon: Phone },
+const suggestedQuestions = [
+  'How do I book an appointment?',
+  'How can I find a doctor?',
+  'Suggest me a Pediatric doctor',
+  'How do I cancel an appointment?',
 ]
 
-function loadMessages(fallback: Message): Message[] {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
-    if (!raw) return [fallback]
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed) || parsed.length === 0) return [fallback]
-    return parsed.filter(
-      (m): m is Message =>
-        typeof m === 'object' && m !== null &&
-        'from' in m && 'text' in m && 'time' in m,
-    )
-  } catch {
-    return [fallback]
+// Recognized specialty terms. These are search hints, not
+// claims that a specialty exists in the database.
+const specialtyAliases: Array<{
+  specialty: string
+  keywords: string[]
+}> = [
+  {
+    specialty: 'Pediatrics',
+    keywords: ['pediatric', 'pediatrics', 'paediatric', 'paediatrics'],
+  },
+  {
+    specialty: 'Cardiology',
+    keywords: ['cardiology', 'cardiologist'],
+  },
+  {
+    specialty: 'Dermatology',
+    keywords: ['dermatology', 'dermatologist'],
+  },
+  {
+    specialty: 'Neurology',
+    keywords: ['neurology', 'neurologist'],
+  },
+  {
+    specialty: 'Orthopedics',
+    keywords: ['orthopedics', 'orthopedic', 'orthopaedics', 'orthopaedic'],
+  },
+  {
+    specialty: 'Gynecology',
+    keywords: [
+      'gynecology',
+      'gynecologist',
+      'gynaecology',
+      'gynaecologist',
+    ],
+  },
+  {
+    specialty: 'General Medicine',
+    keywords: ['general medicine', 'general physician'],
+  },
+  {
+    specialty: 'Dentistry',
+    keywords: ['dentistry', 'dentist'],
+  },
+  {
+    specialty: 'Ophthalmology',
+    keywords: ['ophthalmology', 'ophthalmologist'],
+  },
+  {
+    specialty: 'Psychiatry',
+    keywords: ['psychiatry', 'psychiatrist'],
+  },
+]
+
+function extractSpecialty(question: string): string | undefined {
+  const normalized = question.toLowerCase()
+
+  for (const item of specialtyAliases) {
+    if (
+      item.keywords.some((keyword) =>
+        normalized.includes(keyword),
+      )
+    ) {
+      return item.specialty
+    }
   }
+
+  return undefined
 }
 
-function formatTime(time: number) {
-  return new Date(time).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+function getBotReply(
+  result: PredictionResponse,
+): Omit<ChatMessage, 'id'> {
+  if (result.intent === 'emergency') {
+    return {
+      sender: 'bot',
+      text:
+        'If you may be experiencing a medical emergency, contact your local emergency services or go to the nearest emergency department now. Health-Bot cannot assess symptoms or provide emergency medical care.',
+    }
+  }
+
+  if (
+    result.intent === 'out_of_scope' ||
+    !result.handled ||
+    result.intent === 'unknown'
+  ) {
+    return {
+      sender: 'bot',
+      text:
+        "I'm Health-Bot for CarePoint Clinic. I can help with appointments, finding doctors, clinic information, account access, and general health information. I can't help with that request, but you can try asking about one of these clinic services.",
+      links: [
+        { label: 'Explore Doctors', to: '/doctors' },
+        { label: 'Book an Appointment', to: '/book' },
+      ],
+    }
+  }
+
+  switch (result.intent) {
+    case 'greeting':
+      return {
+        sender: 'bot',
+        text:
+          "Hello! Welcome to CarePoint. I'm Health-Bot, your clinic assistant. I can help you navigate appointment services, find doctors, and understand account options. What would you like help with?",
+      }
+
+    case 'thanks':
+      return {
+        sender: 'bot',
+        text:
+          "You're welcome! I'm here to help you navigate CarePoint's clinic services.",
+      }
+
+    case 'book_appointment':
+      return {
+        sender: 'bot',
+        text:
+          'You can start the appointment booking process using the link below. Follow the available steps and confirm the details shown by CarePoint.',
+        links: [
+          { label: 'Book an Appointment', to: '/book' },
+        ],
+      }
+
+    case 'find_doctor':
+      // Doctor search is handled separately using Supabase.
+      return {
+        sender: 'bot',
+        text: 'Let me look for doctors in CarePoint.',
+      }
+
+    case 'cancel_appointment':
+      return {
+        sender: 'bot',
+        text:
+          'Open your appointments page and select the relevant appointment to review the available options. Follow the cancellation instructions shown by CarePoint if cancellation is available.',
+        links: [
+          {
+            label: 'My Appointments',
+            to: '/patient/appointments',
+          },
+        ],
+      }
+
+    case 'reschedule_appointment':
+      return {
+        sender: 'bot',
+        text:
+          'Open your appointments page and select the appointment you want to change. If rescheduling is supported, follow the options shown by CarePoint.',
+        links: [
+          {
+            label: 'My Appointments',
+            to: '/patient/appointments',
+          },
+        ],
+      }
+
+    case 'view_appointments':
+      return {
+        sender: 'bot',
+        text:
+          'You can review your scheduled visits and their displayed status on your patient appointments page. I cannot retrieve your personal appointment records directly through this chat.',
+        links: [
+          {
+            label: 'View My Appointments',
+            to: '/patient/appointments',
+          },
+        ],
+      }
+
+    case 'account_access':
+      return {
+        sender: 'bot',
+        text:
+          'If you are having trouble accessing your account, open the login page. If you do not have an account yet, you can visit the registration page. Never share your password in this chat.',
+        links: [
+          { label: 'Log In', to: '/login' },
+          { label: 'Register', to: '/register' },
+        ],
+      }
+
+    case 'profile_help':
+      return {
+        sender: 'bot',
+        text:
+          'You can review your account information on your profile page. The fields you can edit depend on the options supported by CarePoint.',
+        links: [
+          { label: 'My Profile', to: '/profile' },
+        ],
+      }
+
+    case 'services_info':
+      return {
+        sender: 'bot',
+        text:
+          "You can explore the services listed in CarePoint to learn what is available. For information about specific specialties or services that isn't shown there, please confirm with clinic staff.",
+        links: [
+          { label: 'Explore Services', to: '/services' },
+          { label: 'Explore Doctors', to: '/doctors' },
+        ],
+      }
+
+    case 'clinic_info':
+      return {
+        sender: 'bot',
+        text:
+          "I don't have verified clinic hours, location, or contact details available through this classifier. Please confirm those details directly with CarePoint clinic staff.",
+      }
+
+    case 'medical_advice':
+      return {
+        sender: 'bot',
+        text:
+          "I can provide general navigation help for CarePoint, but I can't diagnose conditions, determine how serious your symptoms are, or recommend medication or treatment. Please consult a qualified healthcare professional for personal medical advice. If you may be experiencing an emergency, contact local emergency services immediately.",
+      }
+
+    default:
+      return {
+        sender: 'bot',
+        text:
+          "I'm not sure how to handle that request yet. I can help you navigate CarePoint's appointment services, doctor directory, and account pages.",
+        links: [
+          { label: 'Explore Doctors', to: '/doctors' },
+          { label: 'Book an Appointment', to: '/book' },
+        ],
+      }
+  }
 }
 
 export default function HealthBot() {
-  const { profile } = useAuth()
-  const navigate = useNavigate()
-  const firstName = profile?.full_name.split(' ')[0]
-
-  const [open, setOpen] = useState(false)
-  const [seen, setSeen] = useState(false)
+  const [isOpen, setIsOpen] = useState(false)
   const [input, setInput] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [offline, setOffline] = useState(false)
-  const [msgs, setMsgs] = useState<Message[]>(() =>
-    loadMessages({
-      from: 'bot',
-      text: `Hi${firstName ? ` ${firstName}` : ''}! I'm Health-Bot. Ask me about appointments, doctors, or our clinic.`,
-      time: Date.now(),
-    }),
-  )
-  const endRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const fabRef = useRef<HTMLButtonElement>(null)
+  const [isSending, setIsSending] = useState(false)
 
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(msgs))
-    } catch {
-      // Storage full or unavailable — chat history simply won't persist.
-    }
-  }, [msgs])
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 1,
+      sender: 'bot',
+      text:
+        "Hi! I'm Health-Bot, your CarePoint assistant. Ask me about booking appointments, finding doctors, or managing your visits.",
+    },
+  ])
 
-  useEffect(() => {
-    if (open) {
-      endRef.current?.scrollIntoView({ behavior: 'smooth' })
-      inputRef.current?.focus()
-    }
-  }, [msgs, open])
+  const bottomRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setOpen(false)
-        fabRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open])
+  // Stable, sequential IDs avoid impure Date.now() calls.
+  // This ref is only incremented in message-handling callbacks.
+  const nextMessageIdRef = useRef(2)
 
-  async function send(text: string) {
-    if (!text.trim() || busy) return
-    setMsgs(m => [...m, { from: 'me', text, time: Date.now() }])
-    setInput('')
-    setBusy(true)
-    try {
-      const res = await fetch(`${API_BASE}/predict`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text }),
-        signal: AbortSignal.timeout(8000),
-      })
-      if (!res.ok) throw new Error(`Bot API responded ${res.status}`)
-      const { intent, handled } = await res.json()
-      const reply =
-        !handled || intent === 'unknown'
-          ? FALLBACK_REPLY
-          : (INTENT_REPLIES[intent] ?? FALLBACK_REPLY)
-      setMsgs(m => [...m, { from: 'bot', text: reply.text, time: Date.now(), action: reply.action }])
-      setOffline(false)
-    } catch {
-      setMsgs(m => [
-        ...m,
-        { from: 'bot', text: "I can't reach the bot service right now. Please try again in a moment.", time: Date.now() },
-      ])
-      setOffline(true)
-    } finally {
-      setBusy(false)
-    }
+  function createMessageId(): number {
+    const id = nextMessageIdRef.current
+    nextMessageIdRef.current += 1
+    return id
   }
 
-  function clearChat() {
-    setMsgs([
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, isOpen, isSending])
+
+  async function sendMessage(value: string) {
+    const question = value.trim()
+
+    if (!question || isSending) return
+
+    const patientMessageId = createMessageId()
+
+    setMessages((previous) => [
+      ...previous,
       {
-        from: 'bot',
-        text: `Hi${firstName ? ` ${firstName}` : ''}! I'm Health-Bot. Ask me about appointments, doctors, or our clinic.`,
-        time: Date.now(),
+        id: patientMessageId,
+        sender: 'patient',
+        text: question,
       },
     ])
+
+    setInput('')
+    setIsSending(true)
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ message: question }),
+      })
+
+      if (!response.ok) {
+        throw new Error(
+          `Health-Bot API returned ${response.status}`,
+        )
+      }
+
+      const result: PredictionResponse = await response.json()
+
+      let reply = getBotReply(result)
+
+      // Only query doctor records when the classifier recognizes
+      // a supported doctor-search intent.
+      if (result.intent === 'find_doctor' && result.handled) {
+        
+        const specialty = extractSpecialty(question)
+
+        try {
+          const doctors = await searchDoctors(specialty)
+
+          if (doctors.length > 0) {
+            reply = {
+              sender: 'bot',
+              text: specialty
+                ? `I found ${doctors.length} active doctor${doctors.length === 1 ? '' : 's'} matching ${specialty}. Here ${doctors.length === 1 ? 'is' : 'are'} the results from CarePoint:`
+                : `I found ${doctors.length} active doctor${doctors.length === 1 ? '' : 's'} in CarePoint. Here ${doctors.length === 1 ? 'is' : 'are'} the results:`,
+              doctors,
+              links: [
+                { label: 'Open Doctor Directory', to: '/doctors' },
+              ],
+            }
+          } else {
+            reply = {
+              sender: 'bot',
+              text: specialty
+                ? `I couldn't find any active doctors matching ${specialty} in the current CarePoint doctor records. You can browse the directory or check with clinic staff.`
+                : "I couldn't find any active doctors in the current CarePoint records. Please try the doctor directory or check with clinic staff.",
+              links: [
+                { label: 'Explore Doctors', to: '/doctors' },
+              ],
+            }
+          }
+        } catch (error) {
+          console.error('Supabase doctor search failed:', error)
+
+          reply = {
+            sender: 'bot',
+            text:
+              "I understood that you're looking for a doctor, but I couldn't retrieve the doctor records right now. Please try again or open the CarePoint doctor directory.",
+            links: [
+              { label: 'Explore Doctors', to: '/doctors' },
+            ],
+          }
+        }
+      }
+
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: createMessageId(),
+          ...reply,
+        },
+      ])
+    } catch (error) {
+      console.error('Health-Bot request failed:', error)
+
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: createMessageId(),
+          sender: 'bot',
+          text:
+            "I'm unable to connect to the Health-Bot service right now. Please check that the local ML API is running and try again.",
+        },
+      ])
+    } finally {
+      setIsSending(false)
+    }
   }
 
-  function go(action: BotAction) {
-    setOpen(false)
-    navigate(action.to)
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void sendMessage(input)
   }
-
-  const lastBotIndex = msgs.map(m => m.from).lastIndexOf('bot')
 
   return (
-    <div className="fixed bottom-5 right-5 z-50">
-      {open ? (
-        <div
-          role="dialog"
+    <div className="fixed bottom-5 right-5 z-[60]">
+      {isOpen ? (
+        <section
           aria-label="Health-Bot chat"
-          className="chat-panel-enter flex h-[560px] max-h-[calc(100dvh-5rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl"
+          className="flex h-[min(560px,calc(100dvh-6rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#DCE5E2] bg-white shadow-2xl"
         >
-          <div className="flex items-center gap-3 bg-teal-900 p-3 text-white">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-800">
-              <Bot size={20} aria-hidden />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-2 text-sm font-semibold">
-                Health-Bot
-                <span
-                  className={`inline-block h-2 w-2 rounded-full ${offline ? 'bg-amber-400' : 'bg-green-400'}`}
-                  title={offline ? 'Offline' : 'Online'}
-                />
-              </p>
-              <p className="text-xs text-teal-200">
-                {offline ? 'Offline — retrying on next message' : 'Online assistant'}
-              </p>
-            </div>
-            <button
-              onClick={clearChat}
-              aria-label="Clear chat"
-              className="rounded p-1.5 text-teal-200 hover:bg-teal-800 hover:text-white"
-            >
-              <Trash2 size={16} aria-hidden />
-            </button>
-            <button
-              onClick={() => setOpen(false)}
-              aria-label="Close chat"
-              className="rounded p-1.5 text-teal-200 hover:bg-teal-800 hover:text-white"
-            >
-              <X size={18} aria-hidden />
-            </button>
-          </div>
+          <header className="flex items-center justify-between gap-3 bg-[#173B39] px-4 py-4 text-white">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
+                <Bot size={23} />
+              </span>
 
-          <div role="log" aria-live="polite" className="flex-1 space-y-3 overflow-y-auto p-3">
-            {msgs.map((m, i) => (
-              <div key={i}>
-                <div className={`flex items-end gap-2 ${m.from === 'me' ? 'flex-row-reverse' : ''}`}>
-                  <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                      m.from === 'me' ? 'bg-orange-700 text-white' : 'bg-teal-100 text-teal-900'
-                    }`}
-                  >
-                    {m.from === 'me' ? <User size={14} aria-hidden /> : <Bot size={14} aria-hidden />}
-                  </span>
-                  <div className={`max-w-[75%] ${m.from === 'me' ? 'text-right' : ''}`}>
-                    <div
-                      className={`rounded-2xl px-3 py-2 text-sm ${
-                        m.from === 'me'
-                          ? 'rounded-br-sm bg-orange-700 text-white'
-                          : 'rounded-bl-sm bg-gray-100 text-gray-900'
-                      }`}
-                    >
-                      {m.text}
+              <div>
+                <h2 className="font-bold">Health-Bot</h2>
+                <p className="mt-0.5 text-xs text-white/75">
+                  CarePoint patient assistant
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              aria-label="Close Health-Bot"
+              className="rounded-lg p-2 transition hover:bg-white/15"
+            >
+              <X size={21} />
+            </button>
+          </header>
+
+          <div
+            className="flex-1 space-y-4 overflow-y-auto bg-[#F7F9F8] p-4"
+            aria-live="polite"
+            aria-busy={isSending}
+          >
+            {messages.map((message) => (
+              <div
+                key={message.id}
+                className={`flex ${
+                  message.sender === 'patient'
+                    ? 'justify-end'
+                    : 'justify-start'
+                }`}
+              >
+                <div
+                  className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-6 ${
+                    message.sender === 'patient'
+                      ? 'rounded-br-sm bg-[#A44829] text-white'
+                      : 'rounded-bl-sm border border-[#E4EBE7] bg-white text-[#263C3A]'
+                  }`}
+                >
+                  <p className="whitespace-pre-wrap">
+                    {message.text}
+                  </p>
+
+                  {message.doctors && (
+                    <div className="mt-3 space-y-3">
+                      {message.doctors.map((doctor) => (
+                        <article
+                          key={doctor.id}
+                          className="overflow-hidden rounded-xl border border-[#DCE5E2] bg-white text-[#263C3A]"
+                        >
+                          <div className="flex items-start gap-3 p-3">
+                            {doctor.photo_url ? (
+                              <img
+                                src={doctor.photo_url}
+                                alt={doctor.full_name}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                onError={(event) => {
+                                  event.currentTarget.style.display = 'none'
+                                }}
+                                className="h-14 w-14 shrink-0 rounded-lg object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-[#E8F0ED]">
+                                <UserRound
+                                  size={26}
+                                  className="text-[#426C67]"
+                                />
+                              </div>
+                            )}
+
+                            <div className="min-w-0 flex-1">
+                              <h3 className="font-semibold leading-5">
+                                {doctor.full_name}
+                              </h3>
+                              <p className="mt-1 text-xs font-medium text-[#426C67]">
+                                {doctor.specialty}
+                              </p>
+
+                              {doctor.bio && (
+                                <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#57606D]">
+                                  {doctor.bio}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      ))}
                     </div>
-                    <p className="mt-0.5 px-1 text-[10px] text-gray-400">{formatTime(m.time)}</p>
-                    {m.action && (
-                      <button
-                        onClick={() => go(m.action!)}
-                        className="motion-button mt-1 rounded-full bg-teal-900 px-3 py-1.5 text-xs font-medium text-white"
-                      >
-                        {m.action.label} →
-                      </button>
-                    )}
-                  </div>
+                  )}
+
+                  {message.links && (
+                    <div className="mt-3 flex flex-col gap-2">
+                      {message.links.map((link) => (
+                        <Link
+                          key={link.to}
+                          to={link.to}
+                          onClick={() => setIsOpen(false)}
+                          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E8F0ED] px-3 py-2 text-left text-xs font-semibold text-[#285C53] transition hover:bg-[#D5E6E4]"
+                        >
+                          {link.to === '/doctors' ? (
+                            <Stethoscope size={15} />
+                          ) : link.to === '/profile' ? (
+                            <UserRound size={15} />
+                          ) : (
+                            <CalendarDays size={15} />
+                          )}
+                          {link.label}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                {i === lastBotIndex && !busy && (
-                  <div className="ml-9 mt-2 flex flex-wrap gap-1.5">
-                    {QUICK_REPLIES.map(({ label, text, Icon }) => (
-                      <button
-                        key={label}
-                        onClick={() => send(text)}
-                        className="flex items-center gap-1.5 rounded-full border border-teal-900/30 px-2.5 py-1 text-xs text-teal-900 hover:bg-teal-50"
-                      >
-                        <Icon size={12} aria-hidden />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             ))}
-            {busy && (
-              <div className="flex items-end gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-100 text-teal-900">
-                  <Bot size={14} aria-hidden />
-                </span>
-                <div className="flex gap-1 rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2.5" aria-label="Health-Bot is typing">
-                  <span className="typing-dot h-1.5 w-1.5 rounded-full bg-gray-400" />
-                  <span className="typing-dot h-1.5 w-1.5 rounded-full bg-gray-400" />
-                  <span className="typing-dot h-1.5 w-1.5 rounded-full bg-gray-400" />
+
+            {isSending && (
+              <div className="flex justify-start">
+                <div
+                  role="status"
+                  className="rounded-2xl rounded-bl-sm border border-[#E4EBE7] bg-white px-4 py-3 text-sm text-[#57606D]"
+                >
+                  Health-Bot is searching...
                 </div>
               </div>
             )}
-            <div ref={endRef} />
+
+            {messages.length === 1 && !isSending && (
+              <div className="pt-1">
+                <p className="mb-2 text-xs font-semibold text-[#57606D]">
+                  Suggested questions
+                </p>
+
+                <div className="flex flex-col items-start gap-2">
+                  {suggestedQuestions.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      disabled={isSending}
+                      onClick={() => void sendMessage(question)}
+                      className="rounded-full border border-[#D5E0DC] bg-white px-3 py-2 text-left text-xs text-[#426C67] transition hover:border-[#A44829] hover:bg-[#F8FAF9] disabled:opacity-50"
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div ref={bottomRef} />
           </div>
 
           <form
-            onSubmit={e => {
-              e.preventDefault()
-              send(input)
-            }}
-            className="flex gap-2 border-t p-2"
+            onSubmit={handleSubmit}
+            className="flex items-center gap-2 border-t border-[#E4EBE7] bg-white p-3"
           >
+            <label
+              htmlFor="health-bot-input"
+              className="sr-only"
+            >
+              Ask Health-Bot a question
+            </label>
+
             <input
-              ref={inputRef}
+              id="health-bot-input"
               value={input}
-              onChange={e => setInput(e.target.value)}
-              placeholder="Ask about appointments, doctors…"
-              aria-label="Message Health-Bot"
-              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="Ask a question..."
+              autoComplete="off"
+              maxLength={1000}
+              disabled={isSending}
+              className="min-w-0 flex-1 rounded-xl border border-[#DCE5E2] px-3 py-3 text-sm text-[#101922] outline-none transition placeholder:text-[#89928F] focus:border-[#426C67] focus:ring-2 focus:ring-[#D5E6E4] disabled:bg-[#F7F9F8]"
             />
+
             <button
               type="submit"
-              disabled={busy || !input.trim()}
+              disabled={!input.trim() || isSending}
               aria-label="Send message"
-              className="rounded-lg bg-orange-700 p-2.5 text-white disabled:opacity-40"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#A44829] text-white transition hover:bg-[#87391F] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <SendHorizontal size={16} aria-hidden />
+              <Send size={18} />
             </button>
           </form>
-        </div>
+
+          <p className="bg-white px-3 pb-3 text-center text-[10px] leading-4 text-[#7A8580]">
+            Automated assistant · Not a substitute for professional medical advice
+          </p>
+        </section>
       ) : (
         <button
-          ref={fabRef}
-          onClick={() => {
-            setOpen(true)
-            setSeen(true)
-          }}
+          type="button"
+          onClick={() => setIsOpen(true)}
           aria-label="Open Health-Bot chat"
-          className="motion-button relative flex items-center gap-2 rounded-full bg-teal-900 px-4 py-3 text-white shadow-xl"
+          className="flex items-center gap-3 rounded-full bg-[#173B39] py-3 pl-4 pr-5 text-white shadow-xl transition hover:-translate-y-1 hover:bg-[#24534F] focus:outline-none focus:ring-4 focus:ring-[#D5E6E4]"
         >
-          <MessageCircleHeart size={20} aria-hidden />
-          Health-Bot
-          {!seen && (
-            <span className="absolute -right-0.5 -top-0.5 flex h-3 w-3">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-400 opacity-75" />
-              <span className="relative inline-flex h-3 w-3 rounded-full bg-orange-500" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15">
+            <MessageCircle size={23} />
+          </span>
+
+          <span className="text-left">
+            <span className="block text-sm font-bold">
+              Health-Bot
             </span>
-          )}
+            <span className="block text-xs text-white/75">
+              How can I help?
+            </span>
+          </span>
         </button>
       )}
     </div>
