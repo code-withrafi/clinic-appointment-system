@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -34,7 +35,14 @@ type PredictionResponse = {
   reason: string
 }
 
-const API_URL = 'http://127.0.0.1:8000/predict'
+// Set VITE_API_URL to your deployed HealthBot backend URL.
+// Example: https://your-healthbot.vercel.app
+// Local development falls back to localhost.
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+).replace(/\/+$/, '')
+
+const API_URL = `${API_BASE_URL}/predict`
 
 const suggestedQuestions = [
   'How do I book an appointment?',
@@ -165,7 +173,6 @@ function getBotReply(
       }
 
     case 'find_doctor':
-      // Doctor search is handled separately using Supabase.
       return {
         sender: 'bot',
         text: 'Let me look for doctors in CarePoint.',
@@ -286,7 +293,6 @@ export default function HealthBot() {
   const bottomRef = useRef<HTMLDivElement>(null)
 
   // Stable, sequential IDs avoid impure Date.now() calls.
-  // This ref is only incremented in message-handling callbacks.
   const nextMessageIdRef = useRef(2)
 
   function createMessageId(): number {
@@ -340,7 +346,6 @@ export default function HealthBot() {
       // Only query doctor records when the classifier recognizes
       // a supported doctor-search intent.
       if (result.intent === 'find_doctor' && result.handled) {
-        
         const specialty = extractSpecialty(question)
 
         try {
@@ -398,7 +403,7 @@ export default function HealthBot() {
           id: createMessageId(),
           sender: 'bot',
           text:
-            "I'm unable to connect to the Health-Bot service right now. Please check that the local ML API is running and try again.",
+            "I'm unable to connect to the Health-Bot service right now. Please check that the Health-Bot API is running and try again.",
         },
       ])
     } finally {
@@ -412,19 +417,21 @@ export default function HealthBot() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-[60]">
+    // Full-width mobile positioning prevents the widget from
+    // extending beyond narrow phone screens.
+    <div className="fixed inset-x-3 bottom-3 z-[9999] flex justify-end sm:inset-x-auto sm:bottom-5 sm:right-5">
       {isOpen ? (
         <section
           aria-label="Health-Bot chat"
-          className="flex h-[min(560px,calc(100dvh-6rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#DCE5E2] bg-white shadow-2xl"
+          className="flex h-[min(560px,calc(100dvh-1.5rem))] w-full max-w-[380px] flex-col overflow-hidden rounded-2xl border border-[#DCE5E2] bg-white shadow-2xl sm:w-[380px]"
         >
-          <header className="flex items-center justify-between gap-3 bg-[#173B39] px-4 py-4 text-white">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
+          <header className="flex shrink-0 items-center justify-between gap-3 bg-[#173B39] px-4 py-4 text-white">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
                 <Bot size={23} />
               </span>
 
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-bold">Health-Bot</h2>
                 <p className="mt-0.5 text-xs text-white/75">
                   CarePoint patient assistant
@@ -436,14 +443,14 @@ export default function HealthBot() {
               type="button"
               onClick={() => setIsOpen(false)}
               aria-label="Close Health-Bot"
-              className="rounded-lg p-2 transition hover:bg-white/15"
+              className="shrink-0 rounded-lg p-2 transition hover:bg-white/15"
             >
               <X size={21} />
             </button>
           </header>
 
           <div
-            className="flex-1 space-y-4 overflow-y-auto bg-[#F7F9F8] p-4"
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-[#F7F9F8] p-3 sm:p-4"
             aria-live="polite"
             aria-busy={isSending}
           >
@@ -457,7 +464,7 @@ export default function HealthBot() {
                 }`}
               >
                 <div
-                  className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-6 ${
+                  className={`min-w-0 max-w-[92%] break-words rounded-2xl px-4 py-3 text-sm leading-6 ${
                     message.sender === 'patient'
                       ? 'rounded-br-sm bg-[#A44829] text-white'
                       : 'rounded-bl-sm border border-[#E4EBE7] bg-white text-[#263C3A]'
@@ -474,7 +481,7 @@ export default function HealthBot() {
                           key={doctor.id}
                           className="overflow-hidden rounded-xl border border-[#DCE5E2] bg-white text-[#263C3A]"
                         >
-                          <div className="flex items-start gap-3 p-3">
+                          <div className="flex min-w-0 items-start gap-3 p-3">
                             {doctor.photo_url ? (
                               <img
                                 src={doctor.photo_url}
@@ -496,7 +503,7 @@ export default function HealthBot() {
                             )}
 
                             <div className="min-w-0 flex-1">
-                              <h3 className="font-semibold leading-5">
+                              <h3 className="break-words font-semibold leading-5">
                                 {doctor.full_name}
                               </h3>
                               <p className="mt-1 text-xs font-medium text-[#426C67]">
@@ -522,16 +529,16 @@ export default function HealthBot() {
                           key={link.to}
                           to={link.to}
                           onClick={() => setIsOpen(false)}
-                          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E8F0ED] px-3 py-2 text-left text-xs font-semibold text-[#285C53] transition hover:bg-[#D5E6E4]"
+                          className="inline-flex min-w-0 items-center justify-center gap-2 rounded-lg bg-[#E8F0ED] px-3 py-2 text-left text-xs font-semibold text-[#285C53] transition hover:bg-[#D5E6E4]"
                         >
                           {link.to === '/doctors' ? (
-                            <Stethoscope size={15} />
+                            <Stethoscope size={15} className="shrink-0" />
                           ) : link.to === '/profile' ? (
-                            <UserRound size={15} />
+                            <UserRound size={15} className="shrink-0" />
                           ) : (
-                            <CalendarDays size={15} />
+                            <CalendarDays size={15} className="shrink-0" />
                           )}
-                          {link.label}
+                          <span className="break-words">{link.label}</span>
                         </Link>
                       ))}
                     </div>
@@ -564,7 +571,7 @@ export default function HealthBot() {
                       type="button"
                       disabled={isSending}
                       onClick={() => void sendMessage(question)}
-                      className="rounded-full border border-[#D5E0DC] bg-white px-3 py-2 text-left text-xs text-[#426C67] transition hover:border-[#A44829] hover:bg-[#F8FAF9] disabled:opacity-50"
+                      className="max-w-full rounded-full border border-[#D5E0DC] bg-white px-3 py-2 text-left text-xs text-[#426C67] transition hover:border-[#A44829] hover:bg-[#F8FAF9] disabled:opacity-50"
                     >
                       {question}
                     </button>
@@ -578,7 +585,7 @@ export default function HealthBot() {
 
           <form
             onSubmit={handleSubmit}
-            className="flex items-center gap-2 border-t border-[#E4EBE7] bg-white p-3"
+            className="flex shrink-0 items-center gap-2 border-t border-[#E4EBE7] bg-white p-3"
           >
             <label
               htmlFor="health-bot-input"
@@ -595,7 +602,7 @@ export default function HealthBot() {
               autoComplete="off"
               maxLength={1000}
               disabled={isSending}
-              className="min-w-0 flex-1 rounded-xl border border-[#DCE5E2] px-3 py-3 text-sm text-[#101922] outline-none transition placeholder:text-[#89928F] focus:border-[#426C67] focus:ring-2 focus:ring-[#D5E6E4] disabled:bg-[#F7F9F8]"
+              className="min-w-0 flex-1 rounded-xl border border-[#DCE5E2] px-3 py-3 text-base text-[#101922] outline-none transition placeholder:text-[#89928F] focus:border-[#426C67] focus:ring-2 focus:ring-[#D5E6E4] disabled:bg-[#F7F9F8] sm:text-sm"
             />
 
             <button
@@ -608,7 +615,7 @@ export default function HealthBot() {
             </button>
           </form>
 
-          <p className="bg-white px-3 pb-3 text-center text-[10px] leading-4 text-[#7A8580]">
+          <p className="shrink-0 bg-white px-3 pb-3 text-center text-[10px] leading-4 text-[#7A8580]">
             Automated assistant · Not a substitute for professional medical advice
           </p>
         </section>
@@ -617,13 +624,13 @@ export default function HealthBot() {
           type="button"
           onClick={() => setIsOpen(true)}
           aria-label="Open Health-Bot chat"
-          className="flex items-center gap-3 rounded-full bg-[#173B39] py-3 pl-4 pr-5 text-white shadow-xl transition hover:-translate-y-1 hover:bg-[#24534F] focus:outline-none focus:ring-4 focus:ring-[#D5E6E4]"
+          className="flex max-w-full items-center gap-3 rounded-full bg-[#173B39] py-3 pl-4 pr-5 text-white shadow-xl transition hover:-translate-y-1 hover:bg-[#24534F] focus:outline-none focus:ring-4 focus:ring-[#D5E6E4]"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15">
             <MessageCircle size={23} />
           </span>
 
-          <span className="text-left">
+          <span className="min-w-0 text-left">
             <span className="block text-sm font-bold">
               Health-Bot
             </span>
