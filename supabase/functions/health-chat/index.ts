@@ -27,6 +27,7 @@ Rules you must always follow:
 - If the user describes symptoms, say which kind of specialist they should see and set "specialty" to exactly one of: ${SPECIALTIES.join(', ')}. Otherwise set "specialty" to null.
 - If the message sounds like a medical emergency (severe chest pain, trouble breathing, heavy bleeding, unconsciousness), tell them to contact local emergency services immediately and set "specialty" to null.
 - Help with clinic navigation: booking appointments, finding doctors, services, opening hours, accounts.
+- You do NOT have verified clinic hours, location, contact details, or prices. Never invent them — say you don't have that information and suggest confirming with clinic staff.
 - Answer in the same language the user writes in (English or Bangla). Keep the reply to 1-3 short sentences.
 
 Respond with ONLY this JSON object, no markdown, no extra text:
@@ -148,7 +149,7 @@ Deno.serve(async (req: Request) => {
         'Groq',
         'https://api.groq.com/openai/v1/chat/completions',
         groqKey,
-        Deno.env.get('GROQ_MODEL') ?? 'llama-3.3-70b-versatile',
+        Deno.env.get('GROQ_MODEL') ?? 'openai/gpt-oss-120b',
         cleanMessage,
       ),
     )
