@@ -502,7 +502,7 @@ Any commercial use, production deployment, redistribution, sublicensing, resale,
 
 **ML Backend:** Python + FastAPI
 
-**Developed by:** NexgenDev
+**Developed by:** Nexgendev
 
 ### Team Members and Responsibilities
 
