@@ -1,0 +1,4 @@
+project_id = "tunprlxpogdbdthhndrm"
+
+[functions.health-chat]
+verify_jwt = false

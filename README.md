@@ -288,6 +288,17 @@ The Health-Bot backend is maintained separately from the React frontend inside t
 
 From the project root, `npm run dev` starts this backend together with the Vite dev server (via `concurrently`), and `npm run healthbot` starts it on its own. If the backend is unreachable, the chat widget answers with a built-in local classifier (`src/lib/healthbot-fallback.ts`) instead of failing, so the bot keeps working without the Python service.
 
+The bot also handles symptom descriptions in English or Bangla (e.g. "আমার চামড়ায় চুলকানি") by suggesting a matching specialty and showing doctors from the database (`src/lib/symptomMap.ts`). Questions the intent classifier cannot answer are forwarded to Gemini through the `health-chat` Supabase Edge Function (`supabase/functions/health-chat/index.ts`), so the Gemini API key stays server-side. To enable it:
+
+```bash
+supabase login
+supabase link --project-ref tunprlxpogdbdthhndrm
+supabase secrets set GEMINI_API_KEY=<your-gemini-key>
+supabase functions deploy health-chat
+```
+
+Without the secret the function is simply skipped and the local fallback answers instead.
+
 The steps below cover the manual setup.
 
 ### 1. Navigate to the Backend

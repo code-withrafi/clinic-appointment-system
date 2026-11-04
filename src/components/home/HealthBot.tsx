@@ -15,6 +15,8 @@ import {
 import { searchDoctors } from '../../lib/doctorSearch'
 import type { Doctor } from '../../lib/doctorSearch'
 import { classifyLocally } from '../../lib/healthbot-fallback'
+import { detectSpecialty } from '../../lib/symptomMap'
+import { supabase } from '../../lib/supabase'
 
 type ChatLink = {
   label: string
@@ -277,6 +279,96 @@ function getBotReply(
   }
 }
 
+type BotReply = Omit<ChatMessage, 'id'>
+
+type GeminiAnswer = {
+  reply: string
+  specialty?: string | null
+}
+
+// Ask the health-chat Edge Function (Gemini proxy). Returns null
+// when the function or key is not configured yet.
+async function askGemini(message: string): Promise<GeminiAnswer | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke(
+      'health-chat',
+      { body: { message } },
+    )
+    if (error || !data || typeof data.reply !== 'string') return null
+    return data as GeminiAnswer
+  } catch {
+    return null
+  }
+}
+
+// Look up active doctors for a specialty and build the reply card.
+async function buildDoctorReply(
+  specialty: string | undefined,
+  intro?: string,
+): Promise<BotReply> {
+  try {
+    const doctors = await searchDoctors(specialty)
+
+    if (doctors.length > 0) {
+      const found = specialty
+        ? `I found ${doctors.length} active doctor${doctors.length === 1 ? '' : 's'} matching ${specialty}:`
+        : `I found ${doctors.length} active doctor${doctors.length === 1 ? '' : 's'} in CarePoint:`
+      return {
+        sender: 'bot',
+        text: intro ? `${intro}\n\n${found}` : found,
+        doctors,
+        links: [{ label: 'Open Doctor Directory', to: '/doctors' }],
+      }
+    }
+
+    return {
+      sender: 'bot',
+      text: specialty
+        ? `I couldn't find any active doctors matching ${specialty} in the current CarePoint doctor records. You can browse the directory or check with clinic staff.`
+        : "I couldn't find any active doctors in the current CarePoint records. Please try the doctor directory or check with clinic staff.",
+      links: [{ label: 'Explore Doctors', to: '/doctors' }],
+    }
+  } catch (error) {
+    console.error('Supabase doctor search failed:', error)
+
+    return {
+      sender: 'bot',
+      text:
+        "I understood that you're looking for a doctor, but I couldn't retrieve the doctor records right now. Please try again or open the CarePoint doctor directory.",
+      links: [{ label: 'Explore Doctors', to: '/doctors' }],
+    }
+  }
+}
+
+// Turn a Gemini answer into a chat reply, attaching doctor cards
+// when Gemini identified a specialty.
+async function buildGeminiReply(answer: GeminiAnswer): Promise<BotReply> {
+  if (answer.specialty) {
+    try {
+      const doctors = await searchDoctors(answer.specialty)
+      if (doctors.length > 0) {
+        return {
+          sender: 'bot',
+          text: answer.reply,
+          doctors,
+          links: [{ label: 'Open Doctor Directory', to: '/doctors' }],
+        }
+      }
+    } catch {
+      // Fall through to the plain text reply.
+    }
+  }
+
+  return {
+    sender: 'bot',
+    text: answer.reply,
+    links: [
+      { label: 'Book an Appointment', to: '/book' },
+      { label: 'Explore Doctors', to: '/doctors' },
+    ],
+  }
+}
+
 export default function HealthBot() {
   const [isOpen, setIsOpen] = useState(false)
   const [input, setInput] = useState('')
@@ -326,65 +418,27 @@ export default function HealthBot() {
     setIsSending(true)
 
     try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ message: question }),
-      })
+      let reply: BotReply
 
-      if (!response.ok) {
-        throw new Error(
-          `Health-Bot API returned ${response.status}`,
-        )
-      }
+      // Step 0: emergencies are screened locally and never reach a model.
+      if (classifyLocally(question) === 'emergency') {
+        reply = getBotReply({
+          intent: 'emergency',
+          confidence: 1,
+          handled: true,
+          reason: 'local_emergency_screen',
+        })
+      } else {
+        // Step 1: symptom keywords (English/Bangla) suggest a specialty.
+        const symptomSpecialty = detectSpecialty(question)
 
-      const result: PredictionResponse = await response.json()
-
-      let reply = getBotReply(result)
-
-      // Only query doctor records when the classifier recognizes
-      // a supported doctor-search intent.
-      if (result.intent === 'find_doctor' && result.handled) {
-        const specialty = extractSpecialty(question)
-
-        try {
-          const doctors = await searchDoctors(specialty)
-
-          if (doctors.length > 0) {
-            reply = {
-              sender: 'bot',
-              text: specialty
-                ? `I found ${doctors.length} active doctor${doctors.length === 1 ? '' : 's'} matching ${specialty}. Here ${doctors.length === 1 ? 'is' : 'are'} the results from CarePoint:`
-                : `I found ${doctors.length} active doctor${doctors.length === 1 ? '' : 's'} in CarePoint. Here ${doctors.length === 1 ? 'is' : 'are'} the results:`,
-              doctors,
-              links: [
-                { label: 'Open Doctor Directory', to: '/doctors' },
-              ],
-            }
-          } else {
-            reply = {
-              sender: 'bot',
-              text: specialty
-                ? `I couldn't find any active doctors matching ${specialty} in the current CarePoint doctor records. You can browse the directory or check with clinic staff.`
-                : "I couldn't find any active doctors in the current CarePoint records. Please try the doctor directory or check with clinic staff.",
-              links: [
-                { label: 'Explore Doctors', to: '/doctors' },
-              ],
-            }
-          }
-        } catch (error) {
-          console.error('Supabase doctor search failed:', error)
-
-          reply = {
-            sender: 'bot',
-            text:
-              "I understood that you're looking for a doctor, but I couldn't retrieve the doctor records right now. Please try again or open the CarePoint doctor directory.",
-            links: [
-              { label: 'Explore Doctors', to: '/doctors' },
-            ],
-          }
+        if (symptomSpecialty) {
+          reply = await buildDoctorReply(
+            symptomSpecialty,
+            `Based on what you described, a ${symptomSpecialty} specialist would be a good place to start. This is not a diagnosis — please confirm with a doctor.`,
+          )
+        } else {
+          reply = await classifyAndReply(question)
         }
       }
 
@@ -396,10 +450,8 @@ export default function HealthBot() {
         },
       ])
     } catch (error) {
-      console.error('Health-Bot request failed:', error)
+      console.error('Health-Bot reply failed:', error)
 
-      // The API is unreachable — answer with the local rule-based
-      // classifier instead of showing a dead-service message.
       const intent = classifyLocally(question)
 
       setMessages((previous) => [
@@ -417,6 +469,61 @@ export default function HealthBot() {
     } finally {
       setIsSending(false)
     }
+  }
+
+  // Step 2+: intent API first, Gemini when the intent is unknown
+  // or the API is unreachable, local classifier as the last resort.
+  async function classifyAndReply(question: string): Promise<BotReply> {
+    let result: PredictionResponse | null = null
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ message: question }),
+      })
+
+      if (!response.ok) {
+        throw new Error(
+          `Health-Bot API returned ${response.status}`,
+        )
+      }
+
+      result = await response.json()
+    } catch (error) {
+      console.error('Health-Bot request failed:', error)
+    }
+
+    if (
+      result &&
+      result.handled &&
+      result.intent !== 'unknown' &&
+      result.intent !== 'out_of_scope'
+    ) {
+      // Only query doctor records when the classifier recognizes
+      // a supported doctor-search intent.
+      if (result.intent === 'find_doctor') {
+        return buildDoctorReply(extractSpecialty(question))
+      }
+
+      return getBotReply(result)
+    }
+
+    // Unknown intent or unreachable API: try Gemini.
+    const answer = await askGemini(question)
+    if (answer) return buildGeminiReply(answer)
+
+    if (result) return getBotReply(result)
+
+    const intent = classifyLocally(question)
+    return getBotReply({
+      intent,
+      confidence: 1,
+      handled: intent !== 'unknown',
+      reason: 'local_fallback',
+    })
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
