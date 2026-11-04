@@ -14,6 +14,7 @@ import {
 
 import { searchDoctors } from '../../lib/doctorSearch'
 import type { Doctor } from '../../lib/doctorSearch'
+import { classifyLocally } from '../../lib/healthbot-fallback'
 
 type ChatLink = {
   label: string
@@ -397,13 +398,20 @@ export default function HealthBot() {
     } catch (error) {
       console.error('Health-Bot request failed:', error)
 
+      // The API is unreachable — answer with the local rule-based
+      // classifier instead of showing a dead-service message.
+      const intent = classifyLocally(question)
+
       setMessages((previous) => [
         ...previous,
         {
           id: createMessageId(),
-          sender: 'bot',
-          text:
-            "I'm unable to connect to the Health-Bot service right now. Please check that the Health-Bot API is running and try again.",
+          ...getBotReply({
+            intent,
+            confidence: 1,
+            handled: intent !== 'unknown',
+            reason: 'local_fallback',
+          }),
         },
       ])
     } finally {

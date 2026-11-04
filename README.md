@@ -286,6 +286,10 @@ For production, configure `VITE_API_URL` with the deployed Health-Bot backend UR
 
 The Health-Bot backend is maintained separately from the React frontend inside the `healthbot-ml` directory.
 
+From the project root, `npm run dev` starts this backend together with the Vite dev server (via `concurrently`), and `npm run healthbot` starts it on its own. If the backend is unreachable, the chat widget answers with a built-in local classifier (`src/lib/healthbot-fallback.ts`) instead of failing, so the bot keeps working without the Python service.
+
+The steps below cover the manual setup.
+
 ### 1. Navigate to the Backend
 
 ```bash
@@ -348,7 +352,8 @@ http://127.0.0.1:8000/health
 
 | Command | Description |
 |---|---|
-| `npm run dev` | Start the Vite development server |
+| `npm run dev` | Start the Vite development server and the Health-Bot API together |
+| `npm run healthbot` | Start only the Health-Bot API (FastAPI, port 8000) |
 | `npm run build` | Type-check and build the production application |
 | `npm run preview` | Preview the production build locally |
 | `npm run lint` | Run ESLint |
