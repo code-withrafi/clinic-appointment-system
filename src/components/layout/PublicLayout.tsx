@@ -442,14 +442,14 @@ export default function PublicLayout() {
 
       <main>
         <PageTransition>
-        <Outlet />
+          <Outlet />
         </PageTransition>
       </main>
 
-      {isPatient && !loading && <HealthBot />}
+      {/* HealthBot: visitors and patients only; never admins */}
+      {!loading && (!session || isPatient) && <HealthBot />}
 
       <SiteFooter />
-
     </div>
   )
 }
