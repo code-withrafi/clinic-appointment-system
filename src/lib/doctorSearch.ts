@@ -9,7 +9,7 @@ export type Doctor = {
 }
 
 export async function searchDoctors(
-  specialty?: string,
+  specialty?: string | string[],
 ): Promise<Doctor[]> {
   let query = supabase
     .from('doctors')
@@ -18,10 +18,16 @@ export async function searchDoctors(
     .order('full_name')
     .limit(10)
 
-  if (specialty?.trim()) {
-    query = query.ilike(
-      'specialty',
-      `%${specialty.trim()}%`,
+  const terms = (Array.isArray(specialty) ? specialty : [specialty])
+    .map(term => term?.trim())
+    .filter((term): term is string => Boolean(term))
+
+  if (terms.length === 1) {
+    query = query.ilike('specialty', `%${terms[0]}%`)
+  } else if (terms.length > 1) {
+    // Match any variant, e.g. "Ophthalmology" vs "Ophthalmologist".
+    query = query.or(
+      terms.map(term => `specialty.ilike.%${term}%`).join(','),
     )
   }
 

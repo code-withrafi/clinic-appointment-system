@@ -15,7 +15,7 @@ import {
 import { searchDoctors } from '../../lib/doctorSearch'
 import type { Doctor } from '../../lib/doctorSearch'
 import { classifyLocally } from '../../lib/healthbot-fallback'
-import { detectSpecialty } from '../../lib/symptomMap'
+import { detectSpecialty, specialtyMatchTerms } from '../../lib/symptomMap'
 import { supabase } from '../../lib/supabase'
 
 type ChatLink = {
@@ -307,7 +307,9 @@ async function buildDoctorReply(
   intro?: string,
 ): Promise<BotReply> {
   try {
-    const doctors = await searchDoctors(specialty)
+    const doctors = await searchDoctors(
+      specialty ? specialtyMatchTerms(specialty) : undefined,
+    )
 
     if (doctors.length > 0) {
       const found = specialty
@@ -345,7 +347,7 @@ async function buildDoctorReply(
 async function buildGeminiReply(answer: GeminiAnswer): Promise<BotReply> {
   if (answer.specialty) {
     try {
-      const doctors = await searchDoctors(answer.specialty)
+      const doctors = await searchDoctors(specialtyMatchTerms(answer.specialty))
       if (doctors.length > 0) {
         return {
           sender: 'bot',
