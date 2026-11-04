@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
 
       {sent ? (
         <p className="mt-8 rounded-lg bg-green-50 p-4 text-sm text-green-800">
-          If an account exists for <strong>{email}</strong>, a reset link has been sent.
+          If an account exists for <strong>{email}</strong>, a reset link has been sent to your email.
           Check your inbox (and spam folder).
         </p>
       ) : (

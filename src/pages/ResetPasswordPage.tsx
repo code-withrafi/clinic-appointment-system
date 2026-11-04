@@ -62,7 +62,7 @@ export default function ResetPasswordPage() {
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
           <div>
             <label htmlFor="password" className="mb-1 block text-sm font-medium">
-              New password
+              Enter new password
             </label>
             <input
               id="password"
