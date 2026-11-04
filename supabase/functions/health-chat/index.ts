@@ -1,10 +1,11 @@
-// Health-Bot Gemini proxy (Supabase Edge Function).
-// Keeps the Gemini API key server-side. Set it with:
-//   supabase secrets set GEMINI_API_KEY=<your-key>
-
-const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY')
-const MODEL = 'gemini-2.0-flash'
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`
+// Health-Bot AI proxy (Supabase Edge Function).
+// Keeps provider API keys server-side. Providers are tried in order;
+// the first one with a configured secret answers:
+//   1. Groq   — GROQ_API_KEY   (free tier, fast)
+//   2. Grok   — XAI_API_KEY    (paid)
+//   3. Gemini — GEMINI_API_KEY (free tier)
+// Set secrets with: supabase secrets set GROQ_API_KEY=<key>
+// Optional model overrides: GROQ_MODEL, XAI_MODEL, GEMINI_MODEL
 
 const SPECIALTIES = [
   'Cardiology',
@@ -44,16 +45,85 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+type ProviderResult = { ok: true; text: string } | { ok: false; status: number; detail: string }
+
+// Free tiers occasionally return 429/503 under load; retry once.
+async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+  let res = await fetch(url, init)
+  if (res.status === 429 || res.status === 503) {
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    res = await fetch(url, init)
+  }
+  return res
+}
+
+// Groq and xAI both expose OpenAI-compatible chat-completions APIs.
+async function askOpenAICompatible(
+  name: string,
+  url: string,
+  apiKey: string,
+  model: string,
+  message: string,
+): Promise<ProviderResult> {
+  const res = await fetchWithRetry(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: message },
+      ],
+      temperature: 0.3,
+      max_tokens: 300,
+      response_format: { type: 'json_object' },
+    }),
+  })
+
+  if (!res.ok) {
+    const detail = await res.text()
+    console.error(`${name} error:`, res.status, detail)
+    return { ok: false, status: res.status, detail: detail.slice(0, 500) }
+  }
+
+  const data = await res.json()
+  const text: string | undefined = data?.choices?.[0]?.message?.content
+  return text ? { ok: true, text } : { ok: false, status: 502, detail: `Empty ${name} response` }
+}
+
+async function askGemini(apiKey: string, model: string, message: string): Promise<ProviderResult> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`
+  const res = await fetchWithRetry(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: 'user', parts: [{ text: message }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.3,
+        maxOutputTokens: 300,
+      },
+    }),
+  })
+
+  if (!res.ok) {
+    const detail = await res.text()
+    console.error('Gemini error:', res.status, detail)
+    return { ok: false, status: res.status, detail: detail.slice(0, 500) }
+  }
+
+  const data = await res.json()
+  const text: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text
+  return text ? { ok: true, text } : { ok: false, status: 502, detail: 'Empty Gemini response' }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
-  }
-
-  if (!GEMINI_API_KEY) {
-    return jsonResponse(
-      { error: 'GEMINI_API_KEY is not configured' },
-      500,
-    )
   }
 
   let message: unknown
@@ -67,46 +137,77 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'message is required' }, 400)
   }
 
-  try {
-    const geminiRes = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [
-          { role: 'user', parts: [{ text: message.trim().slice(0, 1000) }] },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.3,
-          maxOutputTokens: 300,
-        },
-      }),
-    })
+  const cleanMessage = message.trim().slice(0, 1000)
+  const providers: Array<() => Promise<ProviderResult>> = []
+  const errors: string[] = []
 
-    if (!geminiRes.ok) {
-      console.error('Gemini error:', geminiRes.status, await geminiRes.text())
-      return jsonResponse({ error: 'Gemini request failed' }, 502)
-    }
-
-    const geminiData = await geminiRes.json()
-    const text: string | undefined =
-      geminiData?.candidates?.[0]?.content?.parts?.[0]?.text
-
-    if (!text) {
-      return jsonResponse({ error: 'Empty Gemini response' }, 502)
-    }
-
-    const parsed = JSON.parse(text)
-    const specialty =
-      typeof parsed.specialty === 'string' &&
-      SPECIALTIES.includes(parsed.specialty)
-        ? parsed.specialty
-        : null
-
-    return jsonResponse({ reply: String(parsed.reply ?? ''), specialty })
-  } catch (error) {
-    console.error('health-chat failed:', error)
-    return jsonResponse({ error: 'Unexpected error' }, 500)
+  const groqKey = Deno.env.get('GROQ_API_KEY')
+  if (groqKey) {
+    providers.push(() =>
+      askOpenAICompatible(
+        'Groq',
+        'https://api.groq.com/openai/v1/chat/completions',
+        groqKey,
+        Deno.env.get('GROQ_MODEL') ?? 'llama-3.3-70b-versatile',
+        cleanMessage,
+      ),
+    )
   }
+
+  const xaiKey = Deno.env.get('XAI_API_KEY')
+  if (xaiKey) {
+    providers.push(() =>
+      askOpenAICompatible(
+        'Grok',
+        'https://api.x.ai/v1/chat/completions',
+        xaiKey,
+        Deno.env.get('XAI_MODEL') ?? 'grok-3-mini',
+        cleanMessage,
+      ),
+    )
+  }
+
+  const geminiKey = Deno.env.get('GEMINI_API_KEY')
+  if (geminiKey) {
+    providers.push(() =>
+      askGemini(
+        geminiKey,
+        Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.8-flash',
+        cleanMessage,
+      ),
+    )
+  }
+
+  if (providers.length === 0) {
+    return jsonResponse({ error: 'No AI provider key is configured' }, 500)
+  }
+
+  for (const ask of providers) {
+    try {
+      const result = await ask()
+      if (!result.ok) {
+        errors.push(result.detail)
+        continue
+      }
+
+      try {
+        const parsed = JSON.parse(result.text)
+        const specialty =
+          typeof parsed.specialty === 'string' && SPECIALTIES.includes(parsed.specialty)
+            ? parsed.specialty
+            : null
+        return jsonResponse({ reply: String(parsed.reply ?? ''), specialty })
+      } catch {
+        errors.push('Provider returned non-JSON text')
+      }
+    } catch (error) {
+      console.error('health-chat provider failed:', error)
+      errors.push(String(error))
+    }
+  }
+
+  return jsonResponse(
+    { error: 'All AI providers failed', detail: errors.join(' | ').slice(0, 500) },
+    502,
+  )
 })
