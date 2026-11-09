@@ -1,14 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Save, UserRound } from 'lucide-react'
+import {
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  MapPin,
+  Save,
+  UserRound,
+} from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
+
+type AccountRole = 'patient' | 'admin'
 
 export default function ProfilePage() {
   const { session, profile, refreshProfile } = useAuth()
 
+  const [accountRole, setAccountRole] = useState<AccountRole | null>(null)
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
+  const [dateOfBirth, setDateOfBirth] = useState('')
+  const [address, setAddress] = useState('')
+
+  const [lastVisit, setLastVisit] = useState<string | null>(null)
+  const [visitError, setVisitError] = useState('')
+  const [visitLoaded, setVisitLoaded] = useState(false)
+
   const [initialLoading, setInitialLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -25,23 +42,77 @@ export default function ProfilePage() {
 
       setInitialLoading(true)
       setError('')
+      setVisitError('')
+      setVisitLoaded(false)
+      setLastVisit(null)
 
-      const { data, error: queryError } = await supabase
-        .from('profiles')
-        .select('full_name, phone, role')
-        .eq('id', session.user.id)
-        .maybeSingle()
+      try {
+        const { data, error: queryError } = await supabase
+          .from('profiles')
+          .select('full_name, phone, role, date_of_birth, address')
+          .eq('id', session.user.id)
+          .maybeSingle()
 
-      if (!active) return
+        if (!active) return
 
-      if (queryError || !data) {
-        setError('We could not load your profile. Please try again.')
-      } else {
+        if (queryError) {
+          console.error('Profile loading error:', queryError)
+          setError(`Could not load your profile: ${queryError.message}`)
+          return
+        }
+
+        if (!data) {
+          setError('Your profile record could not be found.')
+          return
+        }
+
+        const role = data.role as AccountRole
+
+        setAccountRole(role)
         setFullName(data.full_name ?? '')
         setPhone(data.phone ?? '')
-      }
+        setDateOfBirth(data.date_of_birth ?? '')
+        setAddress(data.address ?? '')
 
-      setInitialLoading(false)
+        // Load appointment history for patients only.
+        if (role === 'patient') {
+          const { data: appointment, error: appointmentError } =
+            await supabase
+              .from('appointments')
+              .select('start_at')
+              .eq('patient_id', session.user.id)
+              .eq('status', 'completed')
+              .order('start_at', { ascending: false })
+              .limit(1)
+              .maybeSingle()
+
+          if (!active) return
+
+          if (appointmentError) {
+            console.error('Appointment history error:', appointmentError)
+            setVisitError(
+              'We could not load your visit history. Please try again later.',
+            )
+          } else {
+            setLastVisit(appointment?.start_at ?? null)
+            setVisitLoaded(true)
+          }
+        }
+      } catch (loadError) {
+        console.error('Unexpected profile loading error:', loadError)
+
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? `Could not load your profile: ${loadError.message}`
+              : 'An unexpected error occurred while loading your profile.',
+          )
+        }
+      } finally {
+        if (active) {
+          setInitialLoading(false)
+        }
+      }
     }
 
     void loadProfileDetails()
@@ -53,12 +124,15 @@ export default function ProfilePage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
     setError('')
     setSuccess('')
 
     const cleanedName = fullName.trim()
     const cleanedPhone = phone.trim()
+    const cleanedAddress = address.trim()
 
+    // Validate full name.
     if (cleanedName.length < 2) {
       setError('Please enter a name with at least 2 characters.')
       return
@@ -69,9 +143,31 @@ export default function ProfilePage() {
       return
     }
 
+    // Validate phone number.
     if (cleanedPhone.length > 30) {
       setError('Your phone number must be 30 characters or fewer.')
       return
+    }
+
+    // Validate address.
+    if (cleanedAddress.length > 500) {
+      setError('Your address must be 500 characters or fewer.')
+      return
+    }
+
+    // Validate date of birth.
+    if (dateOfBirth) {
+      const selectedDate = new Date(`${dateOfBirth}T00:00:00`)
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+
+      if (
+        Number.isNaN(selectedDate.getTime()) ||
+        selectedDate > today
+      ) {
+        setError('Please enter a valid date of birth that is not in the future.')
+        return
+      }
     }
 
     if (!session?.user.id) {
@@ -79,45 +175,107 @@ export default function ProfilePage() {
       return
     }
 
-    setSaving(true)
-
-    const { error: updateError } = await supabase
-      .from('profiles')
-      .update({
-        full_name: cleanedName,
-        phone: cleanedPhone || null,
-      })
-      .eq('id', session.user.id)
-
-    if (updateError) {
-      setError('Could not save your profile. Please check your connection and try again.')
-      setSaving(false)
+    if (!accountRole) {
+      setError('Your account information could not be verified. Please reload the page.')
       return
     }
 
-    await refreshProfile()
-    setFullName(cleanedName)
-    setPhone(cleanedPhone)
-    setSuccess('Your profile has been updated successfully.')
-    setSaving(false)
+    setSaving(true)
+
+    try {
+      // Patients can update personal information.
+      // Admins retain the existing name and phone functionality.
+      const updates =
+        accountRole === 'patient'
+          ? {
+              full_name: cleanedName,
+              phone: cleanedPhone || null,
+              date_of_birth: dateOfBirth || null,
+              address: cleanedAddress || null,
+            }
+          : {
+              full_name: cleanedName,
+              phone: cleanedPhone || null,
+            }
+
+      const { data: updatedProfile, error: updateError } = await supabase
+        .from('profiles')
+        .update(updates)
+        .eq('id', session.user.id)
+        .select('id')
+        .maybeSingle()
+
+      if (updateError) {
+        console.error('Profile update error:', updateError)
+        setError(`Profile update failed: ${updateError.message}`)
+        return
+      }
+
+      // A missing row can mean the update was blocked by a policy
+      // or that the profile record does not exist.
+      if (!updatedProfile) {
+        setError(
+          'No profile record was updated. Please check your profile permissions or contact the administrator.',
+        )
+        return
+      }
+
+      // Refresh the authenticated user's profile information.
+      await refreshProfile()
+
+      setFullName(cleanedName)
+      setPhone(cleanedPhone)
+
+      if (accountRole === 'patient') {
+        setAddress(cleanedAddress)
+      }
+
+      setSuccess('Your profile has been updated successfully.')
+    } catch (saveError) {
+      console.error('Unexpected profile save error:', saveError)
+
+      setError(
+        saveError instanceof Error
+          ? `Could not save your profile: ${saveError.message}`
+          : 'An unexpected error occurred while saving your profile.',
+      )
+    } finally {
+      setSaving(false)
+    }
   }
+
+  const isPatient = accountRole === 'patient'
+
+  const formattedLastVisit = lastVisit
+    ? new Date(lastVisit).toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : null
 
   return (
     <section className="min-h-[70vh] bg-[#F8FAF9] px-4 py-10 sm:px-6 lg:py-14">
       <div className="mx-auto max-w-3xl">
+        {/* Page heading */}
         <div className="mb-8">
           <p className="text-sm font-semibold uppercase tracking-wide text-[#A44829]">
             Account Settings
           </p>
+
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#101922] sm:text-4xl">
             My Profile
           </h1>
+
           <p className="mt-2 text-[#57606D]">
             View and update your CarePoint account information.
           </p>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-[#DCE5E2] bg-white shadow-sm">
+          {/* Profile header */}
           <div className="flex items-center gap-4 border-b border-[#E8ECEA] p-6 sm:p-8">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#D5E6E4] text-[#101922]">
               <UserRound size={28} />
@@ -125,23 +283,35 @@ export default function ProfilePage() {
 
             <div className="min-w-0">
               <h2 className="truncate text-xl font-bold text-[#101922]">
-                {profile?.full_name || 'My Account'}
+                {profile?.full_name || fullName || 'My Account'}
               </h2>
-              <p className="mt-1 text-sm capitalize text-[#57606D]">
-                {profile?.role || 'Account'} account
-              </p>
+
+              {/* Only administrators see their account type. */}
+              {accountRole === 'admin' && (
+                <p className="mt-1 text-sm text-[#57606D]">
+                  Administrator account
+                </p>
+              )}
             </div>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6 p-6 sm:p-8">
+            {/* Error message */}
             {error && (
-              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+              >
                 {error}
               </p>
             )}
 
+            {/* Success message */}
             {success && (
-              <p role="status" className="flex items-start gap-2 rounded-xl bg-[#D5E6E4] p-4 text-sm text-[#101922]">
+              <p
+                role="status"
+                className="flex items-start gap-2 rounded-xl bg-[#D5E6E4] p-4 text-sm text-[#101922]"
+              >
                 <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
                 {success}
               </p>
@@ -153,62 +323,222 @@ export default function ProfilePage() {
               </p>
             ) : (
               <>
-                <div>
-                  <label htmlFor="profile-name" className="block text-sm font-semibold text-[#101922]">
-                    Full name
-                  </label>
-                  <input
-                    id="profile-name"
-                    name="full_name"
-                    type="text"
-                    autoComplete="name"
-                    required
-                    minLength={2}
-                    maxLength={100}
-                    value={fullName}
-                    onChange={(event) => setFullName(event.target.value)}
-                    className="mt-2 w-full rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
-                  />
+                {/* Patient visit information */}
+                {isPatient && (
+                  <div className="space-y-4">
+                    <h3 className="text-lg font-bold text-[#101922]">
+                      Patient Visit Information
+                    </h3>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {/* Patient status */}
+                      <div className="rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] p-4">
+                        <div className="flex items-center gap-2 text-sm font-medium text-[#57606D]">
+                          <UserRound size={17} />
+                          Patient Status
+                        </div>
+
+                        <p className="mt-2 text-lg font-bold text-[#101922]">
+                          {!visitLoaded
+                            ? 'Unavailable'
+                            : lastVisit
+                              ? 'Returning Patient'
+                              : 'New Patient'}
+                        </p>
+
+                        <p className="mt-1 text-xs text-[#57606D]">
+                          Based on completed appointments
+                        </p>
+                      </div>
+
+                      {/* Last doctor visit */}
+                      <div className="rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] p-4">
+                        <div className="flex items-center gap-2 text-sm font-medium text-[#57606D]">
+                          <Clock3 size={17} />
+                          Last Doctor Visit
+                        </div>
+
+                        <p className="mt-2 text-base font-bold text-[#101922]">
+                          {!visitLoaded
+                            ? 'Unavailable'
+                            : formattedLastVisit || 'No completed visits yet'}
+                        </p>
+
+                        <p className="mt-1 text-xs text-[#57606D]">
+                          {lastVisit
+                            ? 'Most recent completed appointment'
+                            : 'Based on your completed appointment history'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {visitError && (
+                      <p
+                        role="alert"
+                        className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
+                      >
+                        {visitError}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Personal or account information */}
+                <div className="space-y-5">
+                  <h3 className="text-lg font-bold text-[#101922]">
+                    {isPatient
+                      ? 'Personal Information'
+                      : 'Account Information'}
+                  </h3>
+
+                  {/* Full name */}
+                  <div>
+                    <label
+                      htmlFor="profile-name"
+                      className="block text-sm font-semibold text-[#101922]"
+                    >
+                      Full name
+                    </label>
+
+                    <input
+                      id="profile-name"
+                      name="full_name"
+                      type="text"
+                      autoComplete="name"
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      value={fullName}
+                      onChange={(event) => setFullName(event.target.value)}
+                      className="mt-2 w-full rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
+                    />
+                  </div>
+
+                  {/* Phone number */}
+                  <div>
+                    <label
+                      htmlFor="profile-phone"
+                      className="block text-sm font-semibold text-[#101922]"
+                    >
+                      Phone number
+                    </label>
+
+                    <input
+                      id="profile-phone"
+                      name="phone"
+                      type="tel"
+                      autoComplete="tel"
+                      maxLength={30}
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      placeholder="Enter your phone number"
+                      className="mt-2 w-full rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
+                    />
+
+                    <p className="mt-2 text-xs text-[#57606D]">
+                      Your phone number is optional.
+                    </p>
+                  </div>
+
+                  {/* Patient-only fields */}
+                  {isPatient && (
+                    <>
+                      {/* Date of birth */}
+                      <div>
+                        <label
+                          htmlFor="profile-dob"
+                          className="flex items-center gap-2 text-sm font-semibold text-[#101922]"
+                        >
+                          <CalendarDays size={17} />
+                          Date of birth
+                        </label>
+
+                        <input
+                          id="profile-dob"
+                          name="date_of_birth"
+                          type="date"
+                          autoComplete="bday"
+                          max={(() => {
+                            const today = new Date()
+                            const year = today.getFullYear()
+                            const month = String(
+                              today.getMonth() + 1,
+                            ).padStart(2, '0')
+                            const day = String(today.getDate()).padStart(
+                              2,
+                              '0',
+                            )
+
+                            return `${year}-${month}-${day}`
+                          })()}
+                          value={dateOfBirth}
+                          onChange={(event) =>
+                            setDateOfBirth(event.target.value)
+                          }
+                          className="mt-2 w-full rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
+                        />
+                      </div>
+
+                      {/* Residential address */}
+                      <div>
+                        <label
+                          htmlFor="profile-address"
+                          className="flex items-center gap-2 text-sm font-semibold text-[#101922]"
+                        >
+                          <MapPin size={17} />
+                          Residential address
+                        </label>
+
+                        <textarea
+                          id="profile-address"
+                          name="address"
+                          rows={3}
+                          maxLength={500}
+                          autoComplete="street-address"
+                          value={address}
+                          onChange={(event) =>
+                            setAddress(event.target.value)
+                          }
+                          placeholder="Enter your residential address"
+                          className="mt-2 w-full resize-y rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
+                        />
+
+                        <p className="mt-2 text-xs text-[#57606D]">
+                          Your address is optional.
+                        </p>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Admin-only role information */}
+                  {accountRole === 'admin' && (
+                    <div>
+                      <label
+                        htmlFor="profile-role"
+                        className="block text-sm font-semibold text-[#101922]"
+                      >
+                        Account role
+                      </label>
+
+                      <input
+                        id="profile-role"
+                        value="Administrator"
+                        readOnly
+                        className="mt-2 w-full cursor-not-allowed rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] px-4 py-3 text-[#57606D]"
+                      />
+
+                      <p className="mt-2 text-xs text-[#57606D]">
+                        Account roles can only be changed by an authorized
+                        administrator.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                <div>
-                  <label htmlFor="profile-phone" className="block text-sm font-semibold text-[#101922]">
-                    Phone number
-                  </label>
-                  <input
-                    id="profile-phone"
-                    name="phone"
-                    type="tel"
-                    autoComplete="tel"
-                    maxLength={30}
-                    value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                    placeholder="Enter your phone number"
-                    className="mt-2 w-full rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
-                  />
-                  <p className="mt-2 text-xs text-[#57606D]">
-                    Your phone number is optional.
-                  </p>
-                </div>
-
-                <div>
-                  <label htmlFor="profile-role" className="block text-sm font-semibold text-[#101922]">
-                    Account role
-                  </label>
-                  <input
-                    id="profile-role"
-                    value={profile?.role === 'admin' ? 'Administrator' : 'Patient'}
-                    readOnly
-                    className="mt-2 w-full cursor-not-allowed rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] px-4 py-3 text-[#57606D]"
-                  />
-                  <p className="mt-2 text-xs text-[#57606D]">
-                    Account roles can only be changed by an authorized administrator.
-                  </p>
-                </div>
-
+                {/* Form actions */}
                 <div className="flex flex-col-reverse gap-3 border-t border-[#E8ECEA] pt-6 sm:flex-row sm:items-center sm:justify-between">
                   <Link
-                    to={profile?.role === 'admin' ? '/admin' : '/patient/dashboard'}
+                    to={isPatient ? '/patient/dashboard' : '/admin'}
                     className="rounded-xl border border-[#CABFAA] px-5 py-3 text-center text-sm font-semibold text-[#101922] transition hover:bg-[#F8FAF9]"
                   >
                     Back to Dashboard
