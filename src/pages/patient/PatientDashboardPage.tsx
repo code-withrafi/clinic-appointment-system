@@ -29,6 +29,8 @@ type AvailableSlot = {
   end_at: string
 }
 
+const gridMask = 'radial-gradient(ellipse 80% 120% at 85% 0%, #000 0%, transparent 70%)'
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Shanghai',
@@ -50,13 +52,13 @@ function formatTime(value: string) {
 function statusClasses(status: Appointment['status']) {
   switch (status) {
     case 'confirmed':
-      return 'bg-[#D5E6E4] text-[#101922]'
+      return 'bg-[#DDF0EA] text-[#0F5C51] ring-1 ring-inset ring-[#16766A]/20'
     case 'completed':
-      return 'bg-gray-100 text-gray-700'
+      return 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-300/60'
     case 'cancelled':
-      return 'bg-red-50 text-red-700'
+      return 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200'
     case 'no_show':
-      return 'bg-amber-100 text-amber-900'
+      return 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200'
   }
 }
 
@@ -242,73 +244,103 @@ export default function PatientDashboardPage() {
         )
 
   return (
-    <section className="min-h-[70vh] bg-[#F8FAF9]">
+    <section className="min-h-[70vh] bg-[#F2F6F7]">
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 lg:py-14">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <p className="text-sm font-semibold text-[#A44829]">
-              PATIENT PORTAL
-            </p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#101922] sm:text-4xl">
-              Welcome, {profile?.full_name || 'Patient'}
-            </h1>
-            <p className="mt-2 text-[#57606D]">
-              Manage your appointments and keep track of your visits.
-            </p>
-          </div>
+        {/* Header banner */}
+        <div className="relative isolate overflow-hidden rounded-[2rem] bg-[#0E2A33] px-6 py-8 shadow-[0_24px_60px_rgba(14,42,51,0.22)] sm:px-10 sm:py-10">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.07) 1px, transparent 1px)',
+              backgroundSize: '32px 32px',
+              maskImage: gridMask,
+              WebkitMaskImage: gridMask,
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-24 -z-10 h-72 w-72 rounded-full bg-[#1F8F7E]/25 blur-3xl"
+          />
 
-          <Link
-            to="/book"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#A44829] px-5 py-3 font-semibold text-white transition hover:bg-[#87391F]"
-          >
-            Book appointment
-            <ArrowRight size={18} />
-          </Link>
+          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-[#BFE6DD] ring-1 ring-inset ring-white/15">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#D14B5A]" />
+                PATIENT PORTAL
+              </p>
+              <h1 className="mt-4 text-3xl font-bold tracking-[-0.025em] text-white sm:text-4xl">
+                Welcome, {profile?.full_name || 'Patient'}
+              </h1>
+              <p className="mt-2 max-w-xl text-[#B9CBD0]">
+                Manage your appointments and keep track of your visits.
+              </p>
+            </div>
+
+            <Link
+              to="/book"
+              className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 font-semibold text-[#0E2A33] shadow-[0_10px_26px_rgba(0,0,0,0.20)] transition hover:bg-[#E9F5F2] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6FD0BE]"
+            >
+              Book appointment
+              <ArrowRight
+                size={18}
+                className="transition-transform duration-200 group-hover:translate-x-1"
+              />
+            </Link>
+          </div>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-[#DCE5E2] bg-white p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-[#57606D]">Upcoming visits</p>
-              <CalendarDays className="text-[#A44829]" size={21} />
+        {/* Stats */}
+        <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="flex items-start justify-between rounded-2xl border border-[#D9E4E8] bg-white p-5 shadow-[0_1px_2px_rgba(14,42,51,0.04)]">
+            <div>
+              <p className="text-sm text-[#4A5F66]">Upcoming visits</p>
+              <p className="mt-3 text-3xl font-bold tracking-tight text-[#0E2A33]">
+                {loading ? '—' : upcoming.length}
+              </p>
             </div>
-            <p className="mt-3 text-3xl font-bold text-[#101922]">
-              {loading ? '—' : upcoming.length}
-            </p>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#DDF0EA] text-[#16766A]">
+              <CalendarDays size={21} />
+            </span>
           </div>
 
-          <div className="rounded-2xl border border-[#DCE5E2] bg-white p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-[#57606D]">Completed visits</p>
-              <Clock3 className="text-[#A44829]" size={21} />
+          <div className="flex items-start justify-between rounded-2xl border border-[#D9E4E8] bg-white p-5 shadow-[0_1px_2px_rgba(14,42,51,0.04)]">
+            <div>
+              <p className="text-sm text-[#4A5F66]">Completed visits</p>
+              <p className="mt-3 text-3xl font-bold tracking-tight text-[#0E2A33]">
+                {loading
+                  ? '—'
+                  : appointments.filter(
+                      (appointment) => appointment.status === 'completed'
+                    ).length}
+              </p>
             </div>
-            <p className="mt-3 text-3xl font-bold text-[#101922]">
-              {loading
-                ? '—'
-                : appointments.filter(
-                    (appointment) => appointment.status === 'completed'
-                  ).length}
-            </p>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#DCEBF1] text-[#215F77]">
+              <Clock3 size={21} />
+            </span>
           </div>
 
-          <div className="rounded-2xl border border-[#DCE5E2] bg-white p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-[#57606D]">Account</p>
-              <UserRound className="text-[#A44829]" size={21} />
+          <div className="flex items-start justify-between gap-3 rounded-2xl border border-[#D9E4E8] bg-white p-5 shadow-[0_1px_2px_rgba(14,42,51,0.04)]">
+            <div className="min-w-0">
+              <p className="text-sm text-[#4A5F66]">Account</p>
+              <p className="mt-3 text-lg font-bold text-[#0E2A33]">
+                Patient
+              </p>
+              <p className="mt-1 truncate text-sm text-[#4A5F66]">
+                {profile?.full_name || 'Your account'}
+              </p>
             </div>
-            <p className="mt-3 text-lg font-bold text-[#101922]">
-              Patient
-            </p>
-            <p className="mt-1 truncate text-sm text-[#57606D]">
-              {profile?.full_name || 'Your account'}
-            </p>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F6E0E3] text-[#B23A49]">
+              <UserRound size={21} />
+            </span>
           </div>
         </div>
 
         {actionMessage && (
           <p
             role="status"
-            className="mt-6 rounded-xl bg-[#D5E6E4] p-4 text-sm text-[#101922]"
+            className="mt-6 rounded-xl border border-[#16766A]/20 bg-[#DDF0EA] p-4 text-sm font-medium text-[#0F5C51]"
           >
             {actionMessage}
           </p>
@@ -317,7 +349,7 @@ export default function PatientDashboardPage() {
         {actionError && (
           <p
             role="alert"
-            className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-800"
+            className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800"
           >
             {actionError}
           </p>
@@ -338,13 +370,14 @@ export default function PatientDashboardPage() {
           </div>
         )}
 
-        <div className="mt-10">
+        {/* Upcoming */}
+        <div className="mt-12">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-bold text-[#101922]">
+              <h2 className="text-xl font-bold tracking-tight text-[#0E2A33]">
                 Upcoming appointments
               </h2>
-              <p className="mt-1 text-sm text-[#57606D]">
+              <p className="mt-1 text-sm text-[#4A5F66]">
                 Your confirmed future visits.
               </p>
             </div>
@@ -353,7 +386,7 @@ export default function PatientDashboardPage() {
               onClick={() => void loadAppointments(true)}
               disabled={refreshing || loading}
               aria-label="Refresh appointments"
-              className="rounded-lg border border-[#CABFAA] p-2 text-[#57606D] hover:bg-white disabled:opacity-50"
+              className="rounded-xl border border-[#D9E4E8] bg-white p-2.5 text-[#38535B] transition hover:border-[#16766A] hover:text-[#16766A] disabled:opacity-50"
             >
               <RefreshCw
                 size={18}
@@ -363,45 +396,49 @@ export default function PatientDashboardPage() {
           </div>
 
           {loading ? (
-            <div className="mt-5 rounded-2xl border border-[#DCE5E2] bg-white p-8 text-center text-[#57606D]">
+            <div className="mt-5 rounded-2xl border border-[#D9E4E8] bg-white p-8 text-center text-[#4A5F66]">
               Loading your appointments...
             </div>
           ) : upcoming.length === 0 ? (
-            <div className="mt-5 rounded-2xl border border-dashed border-[#CABFAA] bg-white px-6 py-10 text-center">
-              <CalendarDays
-                className="mx-auto text-[#A44829]"
-                size={32}
-              />
-              <h3 className="mt-3 font-semibold text-[#101922]">
+            <div className="mt-5 rounded-2xl border border-dashed border-[#B8CBD1] bg-white px-6 py-12 text-center">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#DDF0EA] text-[#16766A]">
+                <CalendarDays size={28} />
+              </span>
+              <h3 className="mt-4 font-semibold text-[#0E2A33]">
                 No upcoming appointments
               </h3>
-              <p className="mt-2 text-sm text-[#57606D]">
+              <p className="mt-2 text-sm text-[#4A5F66]">
                 When you book a visit, it will appear here.
               </p>
               <Link
                 to="/book"
-                className="mt-5 inline-flex rounded-lg bg-[#A44829] px-4 py-2.5 font-semibold text-white hover:bg-[#87391F]"
+                className="mt-5 inline-flex rounded-xl bg-[#0E2A33] px-5 py-2.5 font-semibold text-white transition hover:bg-[#17414D] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F8F7E]"
               >
                 Find an appointment
               </Link>
             </div>
           ) : (
-            <div className="mt-5 grid gap-4 lg:grid-cols-2">
+            <div className="mt-5 grid gap-5 lg:grid-cols-2">
               {upcoming.map((appointment) => (
                 <article
                   key={appointment.id}
-                  className="rounded-2xl border border-[#DCE5E2] bg-white p-5 transition hover:shadow-sm sm:p-6"
+                  className="relative overflow-hidden rounded-2xl border border-[#D9E4E8] bg-white p-5 pl-7 shadow-[0_1px_2px_rgba(14,42,51,0.04)] transition hover:shadow-[0_16px_40px_rgba(14,42,51,0.10)] sm:p-6 sm:pl-8"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 w-1.5 bg-[#16766A]"
+                  />
+
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-lg font-bold text-[#101922]">
+                      <h3 className="text-lg font-bold tracking-tight text-[#0E2A33]">
                         {appointment.services?.name || 'Appointment'}
                       </h3>
-                      <p className="mt-1 text-sm text-[#57606D]">
+                      <p className="mt-1 text-sm text-[#38535B]">
                         Dr. {appointment.doctors?.full_name || 'Unassigned'}
                       </p>
                       {appointment.doctors?.specialty && (
-                        <p className="mt-1 text-xs text-[#57606D]">
+                        <p className="mt-1 text-xs text-[#4A5F66]">
                           {appointment.doctors.specialty}
                         </p>
                       )}
@@ -413,18 +450,18 @@ export default function PatientDashboardPage() {
                     </span>
                   </div>
 
-                  <div className="mt-5 space-y-2 border-t border-[#E8ECEA] pt-4 text-sm text-[#57606D]">
-                    <p className="flex items-center gap-2">
-                      <CalendarDays size={17} />
+                  <div className="mt-5 grid gap-2 rounded-xl bg-[#F2F6F7] p-4 text-sm text-[#38535B]">
+                    <p className="flex items-center gap-2.5">
+                      <CalendarDays size={17} className="text-[#16766A]" />
                       {formatDate(appointment.start_at)}
                     </p>
-                    <p className="flex items-center gap-2">
-                      <Clock3 size={17} />
+                    <p className="flex items-center gap-2.5">
+                      <Clock3 size={17} className="text-[#16766A]" />
                       {formatTime(appointment.start_at)} – {formatTime(appointment.end_at)}
                     </p>
                   </div>
 
-                  <p className="mt-4 break-all text-xs text-[#57606D]">
+                  <p className="mt-4 break-all text-xs text-[#6A7D83]">
                     Reference: {appointment.id}
                   </p>
 
@@ -433,7 +470,7 @@ export default function PatientDashboardPage() {
                       type="button"
                       disabled={actionLoading}
                       onClick={() => void cancelAppointment(appointment.id)}
-                      className="rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
                     >
                       Cancel appointment
                     </button>
@@ -451,7 +488,7 @@ export default function PatientDashboardPage() {
                         setRescheduleSlots([])
                         setRescheduleSlot(null)
                       }}
-                      className="rounded-lg border border-[#CABFAA] px-4 py-2 text-sm font-semibold text-[#101922] hover:bg-[#F8FAF9] disabled:opacity-50"
+                      className="rounded-xl border border-[#0E2A33]/20 px-4 py-2.5 text-sm font-semibold text-[#0E2A33] transition hover:border-[#16766A] hover:bg-[#F7FBFA] disabled:opacity-50"
                     >
                       {reschedulingId === appointment.id
                         ? 'Close rescheduling'
@@ -460,8 +497,8 @@ export default function PatientDashboardPage() {
                   </div>
 
                   {reschedulingId === appointment.id && (
-                    <div className="mt-5 rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] p-4">
-                      <label className="block text-sm font-semibold text-[#101922]">
+                    <div className="mt-5 rounded-xl border border-[#D9E4E8] bg-[#F7FAFB] p-4">
+                      <label className="block text-sm font-semibold text-[#0E2A33]">
                         Choose a new date
                         <input
                           type="date"
@@ -472,25 +509,25 @@ export default function PatientDashboardPage() {
                           onChange={(event) =>
                             void loadRescheduleSlots(appointment, event.target.value)
                           }
-                          className="mt-2 block w-full rounded-lg border border-[#CABFAA] bg-white px-3 py-2"
+                          className="mt-2 block w-full rounded-lg border border-[#C5D5DA] bg-white px-3 py-2.5 font-normal text-[#0E2A33] focus:border-[#16766A] focus:outline-none focus:ring-2 focus:ring-[#16766A]/25"
                         />
                       </label>
 
                       {slotsLoading && (
-                        <p className="mt-4 text-sm text-[#57606D]">
+                        <p className="mt-4 text-sm text-[#4A5F66]">
                           Loading available times...
                         </p>
                       )}
 
                       {!slotsLoading && rescheduleDate && rescheduleSlots.length === 0 && (
-                        <p className="mt-4 text-sm text-[#57606D]">
+                        <p className="mt-4 text-sm text-[#4A5F66]">
                           No available times for this date. Try another date.
                         </p>
                       )}
 
                       {rescheduleSlots.length > 0 && (
                         <>
-                          <p className="mt-4 text-sm font-semibold text-[#101922]">
+                          <p className="mt-4 text-sm font-semibold text-[#0E2A33]">
                             Available times
                           </p>
                           <div className="mt-2 flex flex-wrap gap-2">
@@ -499,10 +536,10 @@ export default function PatientDashboardPage() {
                                 type="button"
                                 key={slot.start_at}
                                 onClick={() => setRescheduleSlot(slot)}
-                                className={`rounded-lg border px-3 py-2 text-sm ${
+                                className={`rounded-lg border px-3.5 py-2 text-sm font-medium transition ${
                                   rescheduleSlot?.start_at === slot.start_at
-                                    ? 'border-[#A44829] bg-[#A44829] text-white'
-                                    : 'border-[#CABFAA] bg-white text-[#101922]'
+                                    ? 'border-[#0E2A33] bg-[#0E2A33] text-white shadow-sm'
+                                    : 'border-[#C5D5DA] bg-white text-[#0E2A33] hover:border-[#16766A]'
                                 }`}
                               >
                                 {formatTime(slot.start_at)}
@@ -514,7 +551,7 @@ export default function PatientDashboardPage() {
                             type="button"
                             disabled={!rescheduleSlot || actionLoading}
                             onClick={() => void confirmReschedule()}
-                            className="mt-4 rounded-lg bg-[#A44829] px-4 py-2 font-semibold text-white hover:bg-[#87391F] disabled:cursor-not-allowed disabled:opacity-50"
+                            className="mt-4 rounded-xl bg-[#16766A] px-5 py-2.5 font-semibold text-white transition hover:bg-[#0F5C51] disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {actionLoading ? 'Processing...' : 'Confirm new time'}
                           </button>
@@ -528,46 +565,47 @@ export default function PatientDashboardPage() {
           )}
         </div>
 
-        <div className="mt-10">
-          <h2 className="text-xl font-bold text-[#101922]">
+        {/* History */}
+        <div className="mt-12">
+          <h2 className="text-xl font-bold tracking-tight text-[#0E2A33]">
             Appointment history
           </h2>
-          <p className="mt-1 text-sm text-[#57606D]">
+          <p className="mt-1 text-sm text-[#4A5F66]">
             Past visits and appointments that are no longer confirmed.
           </p>
 
           {loading ? (
-            <div className="mt-4 rounded-xl bg-white p-5 text-sm text-[#57606D]">
+            <div className="mt-4 rounded-xl border border-[#D9E4E8] bg-white p-5 text-sm text-[#4A5F66]">
               Loading history...
             </div>
           ) : history.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-[#DCE5E2] bg-white p-5 text-sm text-[#57606D]">
+            <div className="mt-4 rounded-xl border border-[#D9E4E8] bg-white p-5 text-sm text-[#4A5F66]">
               Your appointment history will appear here.
             </div>
           ) : (
-            <div className="mt-4 overflow-x-auto rounded-2xl border border-[#DCE5E2] bg-white">
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-[#D9E4E8] bg-white shadow-[0_1px_2px_rgba(14,42,51,0.04)]">
               <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-[#F1F5F3] text-[#57606D]">
+                <thead className="bg-[#EAF1F3] text-[#38535B]">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">Service</th>
-                    <th className="px-5 py-3 font-semibold">Doctor</th>
-                    <th className="px-5 py-3 font-semibold">Date</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
+                    <th className="px-5 py-3.5 font-semibold">Service</th>
+                    <th className="px-5 py-3.5 font-semibold">Doctor</th>
+                    <th className="px-5 py-3.5 font-semibold">Date</th>
+                    <th className="px-5 py-3.5 font-semibold">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {history.map((appointment) => (
                     <tr
                       key={appointment.id}
-                      className="border-t border-[#E8ECEA]"
+                      className="border-t border-[#E3EBEE] transition-colors hover:bg-[#F7FAFB]"
                     >
-                      <td className="px-5 py-4 font-medium text-[#101922]">
+                      <td className="px-5 py-4 font-medium text-[#0E2A33]">
                         {appointment.services?.name || 'Appointment'}
                       </td>
-                      <td className="px-5 py-4 text-[#57606D]">
+                      <td className="px-5 py-4 text-[#4A5F66]">
                         {appointment.doctors?.full_name || 'Unassigned'}
                       </td>
-                      <td className="px-5 py-4 text-[#57606D]">
+                      <td className="px-5 py-4 text-[#4A5F66]">
                         {formatDate(appointment.start_at)}
                       </td>
                       <td className="px-5 py-4">
