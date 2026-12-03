@@ -52,6 +52,16 @@ const adminLinks = [
   },
 ]
 
+// Icon tile colours for the stat cards (matched by position)
+const statTiles = [
+  'bg-[#DDF0EA] text-[#16766A]',
+  'bg-[#DCEBF1] text-[#215F77]',
+  'bg-[#E3EDE0] text-[#3F6B3A]',
+  'bg-[#F6E0E3] text-[#B23A49]',
+]
+
+const gridMask = 'radial-gradient(ellipse 80% 120% at 85% 0%, #000 0%, transparent 70%)'
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Shanghai',
@@ -64,10 +74,13 @@ function formatDate(value: string) {
 }
 
 function statusStyle(status: string) {
-  if (status === 'confirmed') return 'bg-[#D5E6E4] text-[#101922]'
-  if (status === 'completed') return 'bg-gray-100 text-gray-700'
-  if (status === 'cancelled') return 'bg-red-50 text-red-700'
-  return 'bg-amber-100 text-amber-900'
+  if (status === 'confirmed')
+    return 'bg-[#DDF0EA] text-[#0F5C51] ring-1 ring-inset ring-[#16766A]/20'
+  if (status === 'completed')
+    return 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-300/60'
+  if (status === 'cancelled')
+    return 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200'
+  return 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200'
 }
 
 export default function AdminDashboardPage() {
@@ -189,12 +202,12 @@ export default function AdminDashboardPage() {
   }, [])
 
   useEffect(() => {
-  const timer = window.setTimeout(() => {
-    void loadDashboard()
-  }, 0)
+    const timer = window.setTimeout(() => {
+      void loadDashboard()
+    }, 0)
 
-  return () => window.clearTimeout(timer)
-}, [loadDashboard])
+    return () => window.clearTimeout(timer)
+  }, [loadDashboard])
 
   const stats = [
     {
@@ -224,33 +237,53 @@ export default function AdminDashboardPage() {
   ]
 
   return (
-    <section className="min-h-[75vh] bg-[#F8FAF9]">
+    <section className="min-h-[75vh] bg-[#F2F6F7]">
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 lg:py-14">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <p className="text-sm font-semibold tracking-wide text-[#A44829]">
-              CAREPOINT ADMINISTRATION
-            </p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#101922] sm:text-4xl">
-              Admin dashboard
-            </h1>
-            <p className="mt-2 text-[#57606D]">
-              Monitor clinic activity and manage daily operations.
-            </p>
-          </div>
+        {/* Header banner */}
+        <div className="relative isolate overflow-hidden rounded-[2rem] bg-[#0E2A33] px-6 py-8 shadow-[0_24px_60px_rgba(14,42,51,0.22)] sm:px-10 sm:py-10">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.07) 1px, transparent 1px)',
+              backgroundSize: '32px 32px',
+              maskImage: gridMask,
+              WebkitMaskImage: gridMask,
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-24 -z-10 h-72 w-72 rounded-full bg-[#1F8F7E]/25 blur-3xl"
+          />
 
-          <button
-            type="button"
-            onClick={() => void loadDashboard(true)}
-            disabled={loading || refreshing}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-sm font-semibold text-[#101922] hover:bg-[#F1F5F3] disabled:opacity-50"
-          >
-            <RefreshCw
-              size={17}
-              className={refreshing ? 'animate-spin' : ''}
-            />
-            Refresh data
-          </button>
+          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-[#BFE6DD] ring-1 ring-inset ring-white/15">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#D14B5A]" />
+                CAREPOINT ADMINISTRATION
+              </p>
+              <h1 className="mt-4 text-3xl font-bold tracking-[-0.025em] text-white sm:text-4xl">
+                Admin dashboard
+              </h1>
+              <p className="mt-2 max-w-xl text-[#B9CBD0]">
+                Monitor clinic activity and manage daily operations.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void loadDashboard(true)}
+              disabled={loading || refreshing}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-[#0E2A33] shadow-[0_10px_26px_rgba(0,0,0,0.20)] transition hover:bg-[#E9F5F2] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6FD0BE] disabled:opacity-50"
+            >
+              <RefreshCw
+                size={17}
+                className={refreshing ? 'animate-spin' : ''}
+              />
+              Refresh data
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -269,29 +302,32 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((stat) => {
+        {/* Stats */}
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {stats.map((stat, index) => {
             const Icon = stat.icon
 
             return (
               <article
                 key={stat.label}
-                className="rounded-2xl border border-[#DCE5E2] bg-white p-5 sm:p-6"
+                className="rounded-2xl border border-[#D9E4E8] bg-white p-5 shadow-[0_1px_2px_rgba(14,42,51,0.04)] sm:p-6"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-[#57606D]">
+                    <p className="text-sm font-medium text-[#4A5F66]">
                       {stat.label}
                     </p>
-                    <p className="mt-3 text-3xl font-bold text-[#101922]">
+                    <p className="mt-3 text-3xl font-bold tracking-tight text-[#0E2A33]">
                       {loading ? '—' : stat.value.toLocaleString()}
                     </p>
                   </div>
-                  <span className="rounded-xl bg-[#F1F5F3] p-3">
-                    <Icon size={22} className="text-[#A44829]" />
+                  <span
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${statTiles[index % statTiles.length]}`}
+                  >
+                    <Icon size={22} />
                   </span>
                 </div>
-                <p className="mt-3 text-xs text-[#57606D]">
+                <p className="mt-4 border-t border-[#E3EBEE] pt-3 text-xs text-[#4A5F66]">
                   {stat.description}
                 </p>
               </article>
@@ -299,11 +335,12 @@ export default function AdminDashboardPage() {
           })}
         </div>
 
-        <div className="mt-10">
-          <h2 className="text-xl font-bold text-[#101922]">
+        {/* Management */}
+        <div className="mt-12">
+          <h2 className="text-xl font-bold tracking-tight text-[#0E2A33]">
             Management
           </h2>
-          <p className="mt-1 text-sm text-[#57606D]">
+          <p className="mt-1 text-sm text-[#4A5F66]">
             Open a section to manage clinic resources.
           </p>
 
@@ -315,16 +352,18 @@ export default function AdminDashboardPage() {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className="group rounded-2xl border border-[#DCE5E2] bg-white p-5 transition hover:-translate-y-0.5 hover:border-[#CABFAA] hover:shadow-sm"
+                  className="group rounded-2xl border border-[#D9E4E8] bg-white p-5 shadow-[0_1px_2px_rgba(14,42,51,0.04)] transition hover:-translate-y-0.5 hover:border-[#16766A]/50 hover:shadow-[0_16px_40px_rgba(14,42,51,0.10)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F8F7E]"
                 >
-                  <Icon size={24} className="text-[#A44829]" />
-                  <h3 className="mt-4 font-bold text-[#101922]">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF1F3] text-[#0E2A33] transition-colors group-hover:bg-[#0E2A33] group-hover:text-white">
+                    <Icon size={24} />
+                  </span>
+                  <h3 className="mt-4 font-bold text-[#0E2A33]">
                     {item.title}
                   </h3>
-                  <p className="mt-2 min-h-10 text-sm leading-6 text-[#57606D]">
+                  <p className="mt-2 min-h-10 text-sm leading-6 text-[#4A5F66]">
                     {item.description}
                   </p>
-                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#A44829]">
+                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#16766A]">
                     Open section
                     <ArrowRight
                       size={16}
@@ -337,61 +376,65 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        <div className="mt-10 overflow-hidden rounded-2xl border border-[#DCE5E2] bg-white">
-          <div className="flex flex-col justify-between gap-3 border-b border-[#E8ECEA] p-5 sm:flex-row sm:items-center sm:p-6">
+        {/* Recent appointments */}
+        <div className="mt-12 overflow-hidden rounded-2xl border border-[#D9E4E8] bg-white shadow-[0_1px_2px_rgba(14,42,51,0.04)]">
+          <div className="flex flex-col justify-between gap-3 border-b border-[#E3EBEE] p-5 sm:flex-row sm:items-center sm:p-6">
             <div>
-              <h2 className="text-xl font-bold text-[#101922]">
+              <h2 className="text-xl font-bold tracking-tight text-[#0E2A33]">
                 Recent appointments
               </h2>
-              <p className="mt-1 text-sm text-[#57606D]">
+              <p className="mt-1 text-sm text-[#4A5F66]">
                 The latest eight appointment records.
               </p>
             </div>
             <Link
               to="/admin/appointments"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-[#A44829] hover:underline"
+              className="group inline-flex items-center gap-2 rounded-xl border border-[#0E2A33]/20 px-4 py-2.5 text-sm font-semibold text-[#0E2A33] transition hover:border-[#16766A] hover:bg-[#F7FBFA]"
             >
               View all
-              <ArrowRight size={16} />
+              <ArrowRight
+                size={16}
+                className="transition-transform duration-200 group-hover:translate-x-1"
+              />
             </Link>
           </div>
 
           {loading ? (
-            <p className="p-6 text-sm text-[#57606D]">
+            <p className="p-6 text-sm text-[#4A5F66]">
               Loading dashboard data...
             </p>
           ) : recent.length === 0 ? (
-            <p className="p-6 text-sm text-[#57606D]">
+            <p className="p-6 text-sm text-[#4A5F66]">
               No appointment records found.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="bg-[#F1F5F3] text-[#57606D]">
+                <thead className="bg-[#EAF1F3] text-[#38535B]">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">Patient</th>
-                    <th className="px-5 py-3 font-semibold">Doctor</th>
-                    <th className="px-5 py-3 font-semibold">Service</th>
-                    <th className="px-5 py-3 font-semibold">Appointment time</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
+                    <th className="px-5 py-3.5 font-semibold">Patient</th>
+                    <th className="px-5 py-3.5 font-semibold">Doctor</th>
+                    <th className="px-5 py-3.5 font-semibold">Service</th>
+                    <th className="px-5 py-3.5 font-semibold">Appointment time</th>
+                    <th className="px-5 py-3.5 font-semibold">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {recent.map((appointment) => (
                     <tr
                       key={appointment.id}
-                      className="border-t border-[#E8ECEA]"
+                      className="border-t border-[#E3EBEE] transition-colors hover:bg-[#F7FAFB]"
                     >
-                      <td className="px-5 py-4 font-medium text-[#101922]">
+                      <td className="px-5 py-4 font-medium text-[#0E2A33]">
                         {appointment.patientName}
                       </td>
-                      <td className="px-5 py-4 text-[#57606D]">
+                      <td className="px-5 py-4 text-[#4A5F66]">
                         {appointment.doctorName}
                       </td>
-                      <td className="px-5 py-4 text-[#57606D]">
+                      <td className="px-5 py-4 text-[#4A5F66]">
                         {appointment.serviceName}
                       </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-[#57606D]">
+                      <td className="whitespace-nowrap px-5 py-4 text-[#4A5F66]">
                         {formatDate(appointment.start_at)}
                       </td>
                       <td className="px-5 py-4">
