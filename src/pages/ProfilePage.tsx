@@ -257,50 +257,50 @@ export default function ProfilePage() {
     : null
 
   return (
-    <section className="min-h-[70vh] bg-[#F8FAF9] px-4 py-10 sm:px-6 lg:py-14">
-      <div className="mx-auto max-w-3xl">
+    <section className="min-h-[70vh] bg-[#F8FAF9] px-4 py-5 sm:px-6 sm:py-7">
+      <div className="mx-auto max-w-7xl">
         {/* Page heading */}
-        <div className="mb-8">
-          <p className="text-sm font-semibold uppercase tracking-wide text-[#A44829]">
+        <div className="mb-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#A44829]">
             Account Settings
           </p>
 
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#101922] sm:text-4xl">
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#101922] sm:text-3xl">
             My Profile
           </h1>
 
-          <p className="mt-2 text-[#57606D]">
+          <p className="mt-1 text-sm text-[#57606D]">
             View and update your CarePoint account information.
           </p>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-[#DCE5E2] bg-white shadow-sm">
           {/* Profile header */}
-          <div className="flex items-center gap-4 border-b border-[#E8ECEA] p-6 sm:p-8">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#D5E6E4] text-[#101922]">
-              <UserRound size={28} />
+          <div className="flex items-center gap-3 border-b border-[#E8ECEA] px-5 py-4 sm:px-6">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#D5E6E4] text-[#101922]">
+              <UserRound size={25} />
             </div>
 
             <div className="min-w-0">
-              <h2 className="truncate text-xl font-bold text-[#101922]">
+              <h2 className="truncate text-lg font-bold text-[#101922]">
                 {profile?.full_name || fullName || 'My Account'}
               </h2>
 
               {/* Only administrators see their account type. */}
               {accountRole === 'admin' && (
-                <p className="mt-1 text-sm text-[#57606D]">
+                <p className="mt-0.5 text-sm text-[#57606D]">
                   Administrator account
                 </p>
               )}
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6 p-6 sm:p-8">
+          <form onSubmit={handleSubmit} className="p-5 sm:p-6">
             {/* Error message */}
             {error && (
               <p
                 role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+                className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
               >
                 {error}
               </p>
@@ -310,7 +310,7 @@ export default function ProfilePage() {
             {success && (
               <p
                 role="status"
-                className="flex items-start gap-2 rounded-xl bg-[#D5E6E4] p-4 text-sm text-[#101922]"
+                className="mb-4 flex items-start gap-2 rounded-xl bg-[#D5E6E4] p-3 text-sm text-[#101922]"
               >
                 <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
                 {success}
@@ -323,223 +323,234 @@ export default function ProfilePage() {
               </p>
             ) : (
               <>
-                {/* Patient visit information */}
-                {isPatient && (
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-bold text-[#101922]">
-                      Patient Visit Information
-                    </h3>
+                <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-8">
+                  {/* LEFT COLUMN */}
+                  <div className="space-y-5">
+                    {/* Patient visit information */}
+                    {isPatient && (
+                      <div className="space-y-3">
+                        <h3 className="text-base font-bold text-[#101922]">
+                          Patient Visit Information
+                        </h3>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      {/* Patient status */}
-                      <div className="rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] p-4">
-                        <div className="flex items-center gap-2 text-sm font-medium text-[#57606D]">
-                          <UserRound size={17} />
-                          Patient Status
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                          {/* Patient status */}
+                          <div className="rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] p-3">
+                            <div className="flex items-center gap-2 text-sm font-medium text-[#57606D]">
+                              <UserRound size={16} />
+                              Patient Status
+                            </div>
+
+                            <p className="mt-2 text-base font-bold text-[#101922]">
+                              {!visitLoaded
+                                ? 'Unavailable'
+                                : lastVisit
+                                  ? 'Returning Patient'
+                                  : 'New Patient'}
+                            </p>
+
+                            <p className="mt-1 text-xs text-[#57606D]">
+                              Based on completed appointments
+                            </p>
+                          </div>
+
+                          {/* Last doctor visit */}
+                          <div className="rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] p-3">
+                            <div className="flex items-center gap-2 text-sm font-medium text-[#57606D]">
+                              <Clock3 size={16} />
+                              Last Doctor Visit
+                            </div>
+
+                            <p className="mt-2 text-base font-bold text-[#101922]">
+                              {!visitLoaded
+                                ? 'Unavailable'
+                                : formattedLastVisit || 'No completed visits yet'}
+                            </p>
+
+                            <p className="mt-1 text-xs text-[#57606D]">
+                              {lastVisit
+                                ? 'Most recent completed appointment'
+                                : 'Based on your completed appointment history'}
+                            </p>
+                          </div>
                         </div>
 
-                        <p className="mt-2 text-lg font-bold text-[#101922]">
-                          {!visitLoaded
-                            ? 'Unavailable'
-                            : lastVisit
-                              ? 'Returning Patient'
-                              : 'New Patient'}
-                        </p>
-
-                        <p className="mt-1 text-xs text-[#57606D]">
-                          Based on completed appointments
-                        </p>
+                        {visitError && (
+                          <p
+                            role="alert"
+                            className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
+                          >
+                            {visitError}
+                          </p>
+                        )}
                       </div>
-
-                      {/* Last doctor visit */}
-                      <div className="rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] p-4">
-                        <div className="flex items-center gap-2 text-sm font-medium text-[#57606D]">
-                          <Clock3 size={17} />
-                          Last Doctor Visit
-                        </div>
-
-                        <p className="mt-2 text-base font-bold text-[#101922]">
-                          {!visitLoaded
-                            ? 'Unavailable'
-                            : formattedLastVisit || 'No completed visits yet'}
-                        </p>
-
-                        <p className="mt-1 text-xs text-[#57606D]">
-                          {lastVisit
-                            ? 'Most recent completed appointment'
-                            : 'Based on your completed appointment history'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {visitError && (
-                      <p
-                        role="alert"
-                        className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
-                      >
-                        {visitError}
-                      </p>
                     )}
-                  </div>
-                )}
 
-                {/* Personal or account information */}
-                <div className="space-y-5">
-                  <h3 className="text-lg font-bold text-[#101922]">
-                    {isPatient
-                      ? 'Personal Information'
-                      : 'Account Information'}
-                  </h3>
+                    {/* Personal or account information */}
+                    <div className="space-y-4">
+                      <h3 className="text-base font-bold text-[#101922]">
+                        {isPatient
+                          ? 'Personal Information'
+                          : 'Account Information'}
+                      </h3>
 
-                  {/* Full name */}
-                  <div>
-                    <label
-                      htmlFor="profile-name"
-                      className="block text-sm font-semibold text-[#101922]"
-                    >
-                      Full name
-                    </label>
-
-                    <input
-                      id="profile-name"
-                      name="full_name"
-                      type="text"
-                      autoComplete="name"
-                      required
-                      minLength={2}
-                      maxLength={100}
-                      value={fullName}
-                      onChange={(event) => setFullName(event.target.value)}
-                      className="mt-2 w-full rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
-                    />
-                  </div>
-
-                  {/* Phone number */}
-                  <div>
-                    <label
-                      htmlFor="profile-phone"
-                      className="block text-sm font-semibold text-[#101922]"
-                    >
-                      Phone number
-                    </label>
-
-                    <input
-                      id="profile-phone"
-                      name="phone"
-                      type="tel"
-                      autoComplete="tel"
-                      maxLength={30}
-                      value={phone}
-                      onChange={(event) => setPhone(event.target.value)}
-                      placeholder="Enter your phone number"
-                      className="mt-2 w-full rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
-                    />
-
-                    <p className="mt-2 text-xs text-[#57606D]">
-                      Your phone number is optional.
-                    </p>
-                  </div>
-
-                  {/* Patient-only fields */}
-                  {isPatient && (
-                    <>
-                      {/* Date of birth */}
+                      {/* Full name */}
                       <div>
                         <label
-                          htmlFor="profile-dob"
-                          className="flex items-center gap-2 text-sm font-semibold text-[#101922]"
+                          htmlFor="profile-name"
+                          className="block text-sm font-semibold text-[#101922]"
                         >
-                          <CalendarDays size={17} />
-                          Date of birth
+                          Full name
                         </label>
 
                         <input
-                          id="profile-dob"
-                          name="date_of_birth"
-                          type="date"
-                          autoComplete="bday"
-                          max={(() => {
-                            const today = new Date()
-                            const year = today.getFullYear()
-                            const month = String(
-                              today.getMonth() + 1,
-                            ).padStart(2, '0')
-                            const day = String(today.getDate()).padStart(
-                              2,
-                              '0',
-                            )
-
-                            return `${year}-${month}-${day}`
-                          })()}
-                          value={dateOfBirth}
-                          onChange={(event) =>
-                            setDateOfBirth(event.target.value)
-                          }
-                          className="mt-2 w-full rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
+                          id="profile-name"
+                          name="full_name"
+                          type="text"
+                          autoComplete="name"
+                          required
+                          minLength={2}
+                          maxLength={100}
+                          value={fullName}
+                          onChange={(event) => setFullName(event.target.value)}
+                          className="mt-1.5 w-full rounded-xl border border-[#CABFAA] bg-white px-3.5 py-2.5 text-sm text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
                         />
                       </div>
 
-                      {/* Residential address */}
+                      {/* Phone number */}
                       <div>
                         <label
-                          htmlFor="profile-address"
-                          className="flex items-center gap-2 text-sm font-semibold text-[#101922]"
+                          htmlFor="profile-phone"
+                          className="block text-sm font-semibold text-[#101922]"
                         >
-                          <MapPin size={17} />
-                          Residential address
+                          Phone number
                         </label>
 
-                        <textarea
-                          id="profile-address"
-                          name="address"
-                          rows={3}
-                          maxLength={500}
-                          autoComplete="street-address"
-                          value={address}
-                          onChange={(event) =>
-                            setAddress(event.target.value)
-                          }
-                          placeholder="Enter your residential address"
-                          className="mt-2 w-full resize-y rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
+                        <input
+                          id="profile-phone"
+                          name="phone"
+                          type="tel"
+                          autoComplete="tel"
+                          maxLength={30}
+                          value={phone}
+                          onChange={(event) => setPhone(event.target.value)}
+                          placeholder="Enter your phone number"
+                          className="mt-1.5 w-full rounded-xl border border-[#CABFAA] bg-white px-3.5 py-2.5 text-sm text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
                         />
 
-                        <p className="mt-2 text-xs text-[#57606D]">
-                          Your address is optional.
+                        <p className="mt-1 text-xs text-[#57606D]">
+                          Your phone number is optional.
                         </p>
                       </div>
-                    </>
-                  )}
 
-                  {/* Admin-only role information */}
-                  {accountRole === 'admin' && (
-                    <div>
-                      <label
-                        htmlFor="profile-role"
-                        className="block text-sm font-semibold text-[#101922]"
-                      >
-                        Account role
-                      </label>
+                      {/* Admin-only role information */}
+                      {accountRole === 'admin' && (
+                        <div>
+                          <label
+                            htmlFor="profile-role"
+                            className="block text-sm font-semibold text-[#101922]"
+                          >
+                            Account role
+                          </label>
 
-                      <input
-                        id="profile-role"
-                        value="Administrator"
-                        readOnly
-                        className="mt-2 w-full cursor-not-allowed rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] px-4 py-3 text-[#57606D]"
-                      />
+                          <input
+                            id="profile-role"
+                            value="Administrator"
+                            readOnly
+                            className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-[#DCE5E2] bg-[#F8FAF9] px-3.5 py-2.5 text-sm text-[#57606D]"
+                          />
 
-                      <p className="mt-2 text-xs text-[#57606D]">
-                        Account roles can only be changed by an authorized
-                        administrator.
-                      </p>
+                          <p className="mt-1 text-xs text-[#57606D]">
+                            Account roles can only be changed by an authorized
+                            administrator.
+                          </p>
+                        </div>
+                      )}
                     </div>
-                  )}
+                  </div>
+
+                  {/* RIGHT COLUMN */}
+                  <div className="space-y-5">
+                    {isPatient && (
+                      <div className="space-y-4">
+                        <h3 className="text-base font-bold text-[#101922]">
+                          Additional Information
+                        </h3>
+
+                        {/* Date of birth */}
+                        <div>
+                          <label
+                            htmlFor="profile-dob"
+                            className="flex items-center gap-2 text-sm font-semibold text-[#101922]"
+                          >
+                            <CalendarDays size={16} />
+                            Date of birth
+                          </label>
+
+                          <input
+                            id="profile-dob"
+                            name="date_of_birth"
+                            type="date"
+                            autoComplete="bday"
+                            max={(() => {
+                              const today = new Date()
+                              const year = today.getFullYear()
+                              const month = String(
+                                today.getMonth() + 1,
+                              ).padStart(2, '0')
+                              const day = String(today.getDate()).padStart(
+                                2,
+                                '0',
+                              )
+
+                              return `${year}-${month}-${day}`
+                            })()}
+                            value={dateOfBirth}
+                            onChange={(event) =>
+                              setDateOfBirth(event.target.value)
+                            }
+                            className="mt-1.5 w-full rounded-xl border border-[#CABFAA] bg-white px-3.5 py-2.5 text-sm text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
+                          />
+                        </div>
+
+                        {/* Residential address */}
+                        <div>
+                          <label
+                            htmlFor="profile-address"
+                            className="flex items-center gap-2 text-sm font-semibold text-[#101922]"
+                          >
+                            <MapPin size={16} />
+                            Residential address
+                          </label>
+
+                          <textarea
+                            id="profile-address"
+                            name="address"
+                            rows={4}
+                            maxLength={500}
+                            autoComplete="street-address"
+                            value={address}
+                            onChange={(event) =>
+                              setAddress(event.target.value)
+                            }
+                            placeholder="Enter your residential address"
+                            className="mt-1.5 w-full resize-y rounded-xl border border-[#CABFAA] bg-white px-3.5 py-2.5 text-sm text-[#101922] outline-none transition focus:border-[#A44829] focus:ring-2 focus:ring-[#A44829]/15"
+                          />
+
+                          <p className="mt-1 text-xs text-[#57606D]">
+                            Your address is optional.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Form actions */}
-                <div className="flex flex-col-reverse gap-3 border-t border-[#E8ECEA] pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <div className="mt-6 flex flex-col-reverse gap-3 border-t border-[#E8ECEA] pt-5 sm:flex-row sm:items-center sm:justify-between">
                   <Link
                     to={isPatient ? '/patient/dashboard' : '/admin'}
-                    className="rounded-xl border border-[#CABFAA] px-5 py-3 text-center text-sm font-semibold text-[#101922] transition hover:bg-[#F8FAF9]"
+                    className="rounded-xl border border-[#CABFAA] px-5 py-2.5 text-center text-sm font-semibold text-[#101922] transition hover:bg-[#F8FAF9]"
                   >
                     Back to Dashboard
                   </Link>
@@ -547,7 +558,7 @@ export default function ProfilePage() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#A44829] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#87391F] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#A44829] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#87391F] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Save size={17} />
                     {saving ? 'Saving changes...' : 'Save Changes'}
