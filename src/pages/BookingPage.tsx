@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, Clock, AlertCircle, RefreshCw } from 'lucide-react'
+import {
+  AlertCircle,
+  CalendarDays,
+  CheckCircle2,
+  RefreshCw,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+import BookingProgress from '../components/BookingProgress'
 
 type Doctor = {
   id: string
@@ -28,6 +34,39 @@ type AvailableSlot = {
   end_at: string
 }
 
+type Confirmation = {
+  reference: string
+  doctor: string
+  service: string
+  date: string
+  time: string
+}
+
+const timeLabel = (value: string) =>
+  new Date(value).toLocaleTimeString('en-US', {
+    timeZone: 'Asia/Shanghai',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+
+const dateLabel = (value: string) =>
+  new Date(`${value}T00:00:00+08:00`).toLocaleDateString('en-US', {
+    timeZone: 'Asia/Shanghai',
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  })
+
+const fieldClass =
+  'w-full rounded-xl border border-[#CABFAA] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#A44829]'
+
+const primaryButton =
+  'flex items-center justify-center gap-2 rounded-xl bg-[#A44829] px-5 py-3 font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
+
+const secondaryButton =
+  'rounded-xl border border-[#CABFAA] px-5 py-3 text-sm font-semibold text-[#57606D] transition hover:bg-[#D5E6E4]/40'
+
 export default function BookingPage() {
   const [searchParams] = useSearchParams()
   const { session, profile, loading: authLoading } = useAuth()
@@ -39,19 +78,21 @@ export default function BookingPage() {
   const [doctorId, setDoctorId] = useState('')
   const [serviceId, setServiceId] = useState('')
   const [selectedDate, setSelectedDate] = useState('')
+  const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null)
 
   const [availableSlots, setAvailableSlots] = useState<AvailableSlot[]>([])
   const [availabilityLoading, setAvailabilityLoading] = useState(false)
-  const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null)
+  const [availabilityError, setAvailabilityError] = useState('')
+
+  const [step, setStep] = useState(1)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [booking, setBooking] = useState(false)
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [availabilityError, setAvailabilityError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
-  // Load active doctors, active services, and their actual assignments.
   useEffect(() => {
     let active = true
 
@@ -70,9 +111,7 @@ export default function BookingPage() {
 
             supabase
               .from('services')
-              .select(
-                'id, department_id, name, duration_minutes, is_active',
-              )
+              .select('id, department_id, name, duration_minutes, is_active')
               .eq('is_active', true)
               .order('name'),
 
@@ -84,9 +123,7 @@ export default function BookingPage() {
         if (!active) return
 
         const queryError =
-          doctorResult.error ??
-          serviceResult.error ??
-          relationResult.error
+          doctorResult.error ?? serviceResult.error ?? relationResult.error
 
         if (queryError) {
           console.error('Booking options query failed:', queryError)
@@ -100,63 +137,47 @@ export default function BookingPage() {
         const loadedServices = (serviceResult.data ?? []) as Service[]
         const rawRelations = (relationResult.data ?? []) as DoctorService[]
 
-        // Only keep assignments whose doctor and service are both active
-        // and actually present in the loaded result sets.
-        const doctorIds = new Set(loadedDoctors.map((doctor) => doctor.id))
-        const serviceIds = new Set(loadedServices.map((service) => service.id))
+        const doctorIds = new Set(loadedDoctors.map((item) => item.id))
+        const serviceIds = new Set(loadedServices.map((item) => item.id))
 
-        const loadedRelations = rawRelations.filter(
-          (relation) =>
-            doctorIds.has(relation.doctor_id) &&
-            serviceIds.has(relation.service_id),
+        const relations = rawRelations.filter(
+          (item) =>
+            doctorIds.has(item.doctor_id) &&
+            serviceIds.has(item.service_id),
         )
 
         setDoctors(loadedDoctors)
         setServices(loadedServices)
-        setDoctorServices(loadedRelations)
+        setDoctorServices(relations)
 
-        // Respect URL selections only when they form a valid assignment.
         const requestedDoctor = searchParams.get('doctor') ?? ''
         const requestedService = searchParams.get('service') ?? ''
 
-        const doctorExists = doctorIds.has(requestedDoctor)
-        const serviceExists = serviceIds.has(requestedService)
-
-        const requestedPairIsValid = loadedRelations.some(
-          (relation) =>
-            relation.doctor_id === requestedDoctor &&
-            relation.service_id === requestedService,
+        const validPair = relations.some(
+          (item) =>
+            item.doctor_id === requestedDoctor &&
+            item.service_id === requestedService,
         )
 
         let initialDoctor = ''
         let initialService = ''
 
-        if (requestedPairIsValid) {
+        if (validPair) {
           initialDoctor = requestedDoctor
           initialService = requestedService
-        } else if (doctorExists) {
-          // Keep the requested doctor and choose one of their services.
+        } else if (doctorIds.has(requestedDoctor)) {
           initialDoctor = requestedDoctor
-
-          const assignedService = loadedRelations.find(
-            (relation) => relation.doctor_id === requestedDoctor,
-          )
-
-          initialService = assignedService?.service_id ?? ''
-        } else if (serviceExists) {
-          // Keep the requested service and choose a doctor assigned to it.
+          initialService =
+            relations.find((item) => item.doctor_id === requestedDoctor)
+              ?.service_id ?? ''
+        } else if (serviceIds.has(requestedService)) {
           initialService = requestedService
-
-          const assignedDoctor = loadedRelations.find(
-            (relation) => relation.service_id === requestedService,
-          )
-
-          initialDoctor = assignedDoctor?.doctor_id ?? ''
-        } else if (loadedRelations.length > 0) {
-          // Choose the first valid doctor-service pair, not an arbitrary
-          // combination that might be rejected by the booking function.
-          initialDoctor = loadedRelations[0].doctor_id
-          initialService = loadedRelations[0].service_id
+          initialDoctor =
+            relations.find((item) => item.service_id === requestedService)
+              ?.doctor_id ?? ''
+        } else if (relations.length > 0) {
+          initialDoctor = relations[0].doctor_id
+          initialService = relations[0].service_id
         }
 
         setDoctorId(initialDoctor)
@@ -165,7 +186,6 @@ export default function BookingPage() {
         setAvailableSlots([])
       } catch (err) {
         if (!active) return
-
         console.error('Unexpected booking options error:', err)
         setError('An unexpected error occurred while loading booking options.')
       } finally {
@@ -180,35 +200,32 @@ export default function BookingPage() {
     }
   }, [searchParams, reloadKey])
 
-  // A doctor is selectable for the current service only when the database
-  // contains a doctor_services assignment for that pair.
   const availableDoctors = useMemo(() => {
     if (!serviceId) return doctors
 
-    const linkedDoctorIds = new Set(
+    const ids = new Set(
       doctorServices
-        .filter((relation) => relation.service_id === serviceId)
-        .map((relation) => relation.doctor_id),
+        .filter((item) => item.service_id === serviceId)
+        .map((item) => item.doctor_id),
     )
 
-    return doctors.filter((doctor) => linkedDoctorIds.has(doctor.id))
+    return doctors.filter((doctor) => ids.has(doctor.id))
   }, [serviceId, doctors, doctorServices])
 
-  // A service is selectable for the current doctor only when assigned.
   const availableServices = useMemo(() => {
     if (!doctorId) return services
 
-    const linkedServiceIds = new Set(
+    const ids = new Set(
       doctorServices
-        .filter((relation) => relation.doctor_id === doctorId)
-        .map((relation) => relation.service_id),
+        .filter((item) => item.doctor_id === doctorId)
+        .map((item) => item.service_id),
     )
 
-    return services.filter((service) => linkedServiceIds.has(service.id))
+    return services.filter((service) => ids.has(service.id))
   }, [doctorId, services, doctorServices])
 
-  const selectedDoctor = doctors.find((doctor) => doctor.id === doctorId)
-  const selectedService = services.find((service) => service.id === serviceId)
+  const selectedDoctor = doctors.find((item) => item.id === doctorId)
+  const selectedService = services.find((item) => item.id === serviceId)
 
   const today = new Date()
   const minDate = [
@@ -221,21 +238,18 @@ export default function BookingPage() {
     setDoctorId(value)
     setSelectedSlot(null)
     setAvailableSlots([])
-    setNotice('')
     setAvailabilityError('')
+    setNotice('')
 
-    // Preserve the selected service if the new doctor offers it.
-    const serviceStillValid = doctorServices.some(
-      (relation) =>
-        relation.doctor_id === value && relation.service_id === serviceId,
+    const stillValid = doctorServices.some(
+      (item) => item.doctor_id === value && item.service_id === serviceId,
     )
 
-    if (!serviceStillValid) {
-      const firstAssignment = doctorServices.find(
-        (relation) => relation.doctor_id === value,
+    if (!stillValid) {
+      const assignment = doctorServices.find(
+        (item) => item.doctor_id === value,
       )
-
-      setServiceId(firstAssignment?.service_id ?? '')
+      setServiceId(assignment?.service_id ?? '')
     }
   }
 
@@ -243,25 +257,21 @@ export default function BookingPage() {
     setServiceId(value)
     setSelectedSlot(null)
     setAvailableSlots([])
-    setNotice('')
     setAvailabilityError('')
+    setNotice('')
 
-    // Preserve the selected doctor if they offer the new service.
-    const doctorStillValid = doctorServices.some(
-      (relation) =>
-        relation.doctor_id === doctorId && relation.service_id === value,
+    const stillValid = doctorServices.some(
+      (item) => item.doctor_id === doctorId && item.service_id === value,
     )
 
-    if (!doctorStillValid) {
-      const firstAssignment = doctorServices.find(
-        (relation) => relation.service_id === value,
+    if (!stillValid) {
+      const assignment = doctorServices.find(
+        (item) => item.service_id === value,
       )
-
-      setDoctorId(firstAssignment?.doctor_id ?? '')
+      setDoctorId(assignment?.doctor_id ?? '')
     }
   }
 
-  // Query the database for real availability whenever the selection changes.
   useEffect(() => {
     let active = true
 
@@ -276,9 +286,8 @@ export default function BookingPage() {
       }
 
       const validAssignment = doctorServices.some(
-        (relation) =>
-          relation.doctor_id === doctorId &&
-          relation.service_id === serviceId,
+        (item) =>
+          item.doctor_id === doctorId && item.service_id === serviceId,
       )
 
       if (!validAssignment) {
@@ -314,9 +323,10 @@ export default function BookingPage() {
         setAvailableSlots((data ?? []) as AvailableSlot[])
       } catch (err) {
         if (!active) return
-
         console.error('Unexpected availability error:', err)
-        setAvailabilityError('An unexpected error occurred while checking availability.')
+        setAvailabilityError(
+          'An unexpected error occurred while checking availability.',
+        )
       } finally {
         if (active) setAvailabilityLoading(false)
       }
@@ -360,6 +370,36 @@ export default function BookingPage() {
     }
   }, [session, doctorId, serviceId, selectedDate])
 
+  function goNext() {
+    setNotice('')
+
+    if (step === 1 && !serviceId) {
+      setNotice('Please select an appointment service.')
+      return
+    }
+
+    if (step === 2 && !doctorId) {
+      setNotice('Please select a doctor.')
+      return
+    }
+
+    if (step === 3 && !selectedDate) {
+      setNotice('Please select an appointment date.')
+      return
+    }
+
+    if (step === 4) {
+      if (!selectedSlot) {
+        setNotice('Please select an available appointment time.')
+        return
+      }
+
+      if (availabilityLoading || availabilityError) return
+    }
+
+    setStep((current) => Math.min(current + 1, 5))
+  }
+
   async function confirmAppointment() {
     if (!session || profile?.role !== 'patient') {
       setNotice('Please log in with a patient account before booking.')
@@ -367,14 +407,13 @@ export default function BookingPage() {
     }
 
     if (!doctorId || !serviceId || !selectedDate || !selectedSlot) {
-      setNotice('Choose a doctor, service, date, and available time first.')
+      setNotice('Your appointment details are incomplete. Please review them.')
       return
     }
 
     const validAssignment = doctorServices.some(
-      (relation) =>
-        relation.doctor_id === doctorId &&
-        relation.service_id === serviceId,
+      (item) =>
+        item.doctor_id === doctorId && item.service_id === serviceId,
     )
 
     if (!validAssignment) {
@@ -406,12 +445,21 @@ export default function BookingPage() {
         return
       }
 
-      setNotice(`Appointment confirmed. Reference: ${data}`)
-      setSelectedSlot(null)
+      setConfirmation({
+        reference: String(data),
+        doctor: selectedDoctor?.full_name ?? '',
+        service: selectedService?.name ?? '',
+        date: selectedDate,
+        time: timeLabel(selectedSlot.start_at),
+      })
+
+      setStep(6)
       await refreshAvailability()
     } catch (err) {
       console.error('Unexpected booking error:', err)
-      setNotice('An unexpected error occurred. Please check your appointments before retrying.')
+      setNotice(
+        'An unexpected error occurred. Please check your appointments before retrying.',
+      )
     } finally {
       setBooking(false)
     }
@@ -448,133 +496,190 @@ export default function BookingPage() {
 
   return (
     <section className="min-h-[70vh] bg-[#D5E6E4]/30">
-      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
-        <div className="mb-5">
+      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+        <header className="mb-6">
           <p className="text-xs font-semibold uppercase tracking-widest text-[#A44829]">
             CarePoint Clinic
           </p>
-
           <h1 className="mt-1 text-2xl font-bold text-[#101922] sm:text-3xl">
             Book an appointment
           </h1>
-
           <p className="mt-1 text-sm text-[#57606D]">
-            Choose a doctor, appointment service, date, and an available time.
+            Complete the steps below to schedule your clinic appointment.
           </p>
-        </div>
+        </header>
 
-        <div className="grid items-start gap-5 rounded-2xl border border-[#CABFAA] bg-white p-4 shadow-sm sm:p-5 lg:grid-cols-2 lg:gap-6">
-          {/* LEFT COLUMN: Appointment details */}
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="doctor"
-                className="mb-1.5 block text-sm font-semibold text-[#101922]"
-              >
-                Doctor
-              </label>
+        <div className="rounded-2xl border border-[#CABFAA] bg-white p-4 shadow-sm sm:p-6">
+          <BookingProgress currentStep={step} />
 
-              <select
-                id="doctor"
-                value={doctorId}
-                onChange={(event) => changeDoctor(event.target.value)}
-                className="w-full rounded-xl border border-[#CABFAA] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#A44829]"
-              >
-                <option value="">Select a doctor</option>
-                {availableDoctors.map((doctor) => (
-                  <option key={doctor.id} value={doctor.id}>
-                    {doctor.full_name} — {doctor.specialty}
-                  </option>
-                ))}
-              </select>
-
-              {serviceId && availableDoctors.length === 0 && (
-                <p className="mt-1.5 text-xs text-amber-800">
-                  No active doctors are assigned to this service. Check doctor-service assignments in the admin panel.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="service"
-                className="mb-1.5 block text-sm font-semibold text-[#101922]"
-              >
-                Appointment service
-              </label>
-
-              <select
-                id="service"
-                value={serviceId}
-                onChange={(event) => changeService(event.target.value)}
-                className="w-full rounded-xl border border-[#CABFAA] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#A44829]"
-              >
-                <option value="">Select a service</option>
-                {availableServices.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name} ({service.duration_minutes} min)
-                  </option>
-                ))}
-              </select>
-
-              {doctorId && availableServices.length === 0 && (
-                <p className="mt-1.5 text-xs text-amber-800">
-                  This doctor has no active service assignments.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="appointment-date"
-                className="mb-1.5 block text-sm font-semibold text-[#101922]"
-              >
-                Appointment date
-              </label>
-
-              <input
-                id="appointment-date"
-                type="date"
-                min={minDate}
-                value={selectedDate}
-                onChange={(event) => {
-                  setSelectedDate(event.target.value)
-                  setSelectedSlot(null)
-                  setAvailableSlots([])
-                  setNotice('')
-                  setAvailabilityError('')
-                }}
-                className="w-full rounded-xl border border-[#CABFAA] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#A44829]"
-              />
-            </div>
-
-            {selectedDoctor && selectedService && (
-              <div className="rounded-xl bg-[#D5E6E4]/40 p-3.5 text-sm leading-6 text-[#101922]">
-                <p>
-                  <strong>Doctor:</strong> {selectedDoctor.full_name}
-                </p>
-                <p>
-                  <strong>Service:</strong> {selectedService.name}
-                </p>
-                <p>
-                  <strong>Duration:</strong> {selectedService.duration_minutes} minutes
+          {step === 1 && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-xl font-bold text-[#101922]">
+                  Select a service
+                </h2>
+                <p className="mt-1 text-sm text-[#57606D]">
+                  Choose the appointment service you need.
                 </p>
               </div>
-            )}
-          </div>
 
-          {/* RIGHT COLUMN: Availability and confirmation */}
-          <div className="space-y-4">
-            <div>
+              <div>
+                <label
+                  htmlFor="service"
+                  className="mb-1.5 block text-sm font-semibold text-[#101922]"
+                >
+                  Appointment service
+                </label>
+                <select
+                  id="service"
+                  value={serviceId}
+                  onChange={(event) => changeService(event.target.value)}
+                  className={fieldClass}
+                >
+                  <option value="">Select a service</option>
+                  {availableServices.map((service) => (
+                    <option key={service.id} value={service.id}>
+                      {service.name} ({service.duration_minutes} min)
+                    </option>
+                  ))}
+                </select>
+
+                {doctorId && availableServices.length === 0 && (
+                  <p className="mt-2 text-xs text-amber-800">
+                    This doctor has no active service assignments.
+                  </p>
+                )}
+              </div>
+
+              {selectedService && (
+                <div className="rounded-xl bg-[#D5E6E4]/40 p-4 text-sm text-[#101922]">
+                  <p>
+                    <strong>Service:</strong> {selectedService.name}
+                  </p>
+                  <p>
+                    <strong>Duration:</strong>{' '}
+                    {selectedService.duration_minutes} minutes
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-xl font-bold text-[#101922]">
+                  Choose your doctor
+                </h2>
+                <p className="mt-1 text-sm text-[#57606D]">
+                  Select a doctor assigned to your chosen service.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="doctor"
+                  className="mb-1.5 block text-sm font-semibold text-[#101922]"
+                >
+                  Doctor
+                </label>
+                <select
+                  id="doctor"
+                  value={doctorId}
+                  onChange={(event) => changeDoctor(event.target.value)}
+                  className={fieldClass}
+                >
+                  <option value="">Select a doctor</option>
+                  {availableDoctors.map((doctor) => (
+                    <option key={doctor.id} value={doctor.id}>
+                      {doctor.full_name} — {doctor.specialty}
+                    </option>
+                  ))}
+                </select>
+
+                {serviceId && availableDoctors.length === 0 && (
+                  <p className="mt-2 text-xs text-amber-800">
+                    No active doctors are assigned to this service.
+                  </p>
+                )}
+              </div>
+
+              {selectedDoctor && (
+                <div className="rounded-xl bg-[#D5E6E4]/40 p-4 text-sm text-[#101922]">
+                  <p>
+                    <strong>Doctor:</strong> {selectedDoctor.full_name}
+                  </p>
+                  <p>
+                    <strong>Specialty:</strong> {selectedDoctor.specialty}
+                  </p>
+                  <p>
+                    <strong>Service:</strong> {selectedService?.name}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-xl font-bold text-[#101922]">
+                  Select appointment date
+                </h2>
+                <p className="mt-1 text-sm text-[#57606D]">
+                  Choose a date to check the doctor's availability.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="appointment-date"
+                  className="mb-1.5 block text-sm font-semibold text-[#101922]"
+                >
+                  Appointment date
+                </label>
+                <input
+                  id="appointment-date"
+                  type="date"
+                  min={minDate}
+                  value={selectedDate}
+                  onChange={(event) => {
+                    setSelectedDate(event.target.value)
+                    setSelectedSlot(null)
+                    setAvailableSlots([])
+                    setNotice('')
+                    setAvailabilityError('')
+                  }}
+                  className={fieldClass}
+                />
+              </div>
+
+              {selectedDate && (
+                <div className="rounded-xl bg-[#D5E6E4]/40 p-4 text-sm text-[#101922]">
+                  <p>
+                    <strong>Selected date:</strong> {dateLabel(selectedDate)}
+                  </p>
+                  <p>
+                    <strong>Doctor:</strong> {selectedDoctor?.full_name}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-5">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Clock size={18} className="text-[#A44829]" />
-                  <h2 className="font-semibold text-[#101922]">
-                    Available times
+                <div>
+                  <h2 className="text-xl font-bold text-[#101922]">
+                    Select an available time
                   </h2>
+                  <p className="mt-1 text-sm text-[#57606D]">
+                    {selectedDate ? dateLabel(selectedDate) : ''}
+                  </p>
                 </div>
 
-                {session && doctorId && serviceId && selectedDate && (
+                {session && selectedDate && (
                   <button
                     type="button"
                     onClick={refreshAvailability}
@@ -588,34 +693,30 @@ export default function BookingPage() {
               </div>
 
               {!session ? (
-                <p className="mt-3 text-sm text-[#57606D]">
+                <p className="rounded-xl bg-[#D5E6E4]/40 p-4 text-sm text-[#57606D]">
                   <Link to="/login" className="font-semibold text-[#A44829]">
                     Log in
                   </Link>{' '}
                   to check appointment availability.
                 </p>
-              ) : !doctorId || !serviceId || !selectedDate ? (
-                <p className="mt-3 rounded-xl bg-[#D5E6E4]/40 p-3 text-sm text-[#57606D]">
-                  Select a doctor, service, and date to see available times.
-                </p>
               ) : availabilityLoading ? (
-                <p className="mt-3 text-sm text-[#57606D]" role="status">
+                <p className="text-sm text-[#57606D]" role="status">
                   Checking available times...
                 </p>
               ) : availabilityError ? (
                 <p
-                  className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800"
+                  className="rounded-xl bg-red-50 p-3 text-sm text-red-800"
                   role="alert"
                 >
                   {availabilityError}
                 </p>
               ) : availableSlots.length === 0 ? (
-                <p className="mt-3 rounded-xl bg-[#D5E6E4]/40 p-3 text-sm text-[#57606D]">
+                <p className="rounded-xl bg-[#D5E6E4]/40 p-4 text-sm text-[#57606D]">
                   No available slots were found for this date. Try another date
                   or refresh availability.
                 </p>
               ) : (
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {availableSlots.map((slot) => (
                     <button
                       key={slot.start_at}
@@ -625,57 +726,183 @@ export default function BookingPage() {
                         setSelectedSlot(slot)
                         setNotice('')
                       }}
-                      className={`rounded-xl border px-2 py-2.5 text-sm font-semibold transition ${
+                      className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${
                         selectedSlot?.start_at === slot.start_at
                           ? 'border-[#A44829] bg-[#A44829] text-white'
                           : 'border-[#CABFAA] bg-white text-[#101922] hover:border-[#A44829]'
                       }`}
                     >
-                      {new Date(slot.start_at).toLocaleTimeString('en-US', {
-                        timeZone: 'Asia/Shanghai',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}
+                      {timeLabel(slot.start_at)}
                     </button>
                   ))}
                 </div>
               )}
-            </div>
 
-            <div className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-              <p>
-                Availability is checked against the clinic database. The server
-                validates the slot again when you confirm because another patient
-                may book it first.
+              {selectedSlot && (
+                <div className="rounded-xl bg-[#D5E6E4]/40 p-4 text-sm text-[#101922]">
+                  <strong>Selected time:</strong>{' '}
+                  {timeLabel(selectedSlot.start_at)}
+                </div>
+              )}
+
+              <div className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+                <p>
+                  Availability is checked against the clinic database. The
+                  server validates the slot again when you confirm because
+                  another patient may book it first.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {step === 5 && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-xl font-bold text-[#101922]">
+                  Review your appointment
+                </h2>
+                <p className="mt-1 text-sm text-[#57606D]">
+                  Check these details before confirming your booking.
+                </p>
+              </div>
+
+              <div className="space-y-3 rounded-xl bg-[#D5E6E4]/40 p-4 text-sm text-[#101922]">
+                <p>
+                  <strong>Service:</strong> {selectedService?.name}
+                </p>
+                <p>
+                  <strong>Doctor:</strong> {selectedDoctor?.full_name}
+                </p>
+                <p>
+                  <strong>Specialty:</strong> {selectedDoctor?.specialty}
+                </p>
+                <p>
+                  <strong>Date:</strong>{' '}
+                  {selectedDate ? dateLabel(selectedDate) : ''}
+                </p>
+                <p>
+                  <strong>Time:</strong>{' '}
+                  {selectedSlot ? timeLabel(selectedSlot.start_at) : ''}
+                </p>
+                <p>
+                  <strong>Duration:</strong>{' '}
+                  {selectedService?.duration_minutes} minutes
+                </p>
+              </div>
+
+              {!session && (
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  Please{' '}
+                  <Link to="/login" className="font-semibold underline">
+                    log in
+                  </Link>{' '}
+                  before confirming your appointment.
+                </p>
+              )}
+
+              {session && profile?.role !== 'patient' && (
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  Only patient accounts can book appointments.
+                </p>
+              )}
+            </div>
+          )}
+
+          {step === 6 && confirmation && (
+            <div className="py-6 text-center">
+              <CheckCircle2 className="mx-auto h-16 w-16 text-green-600" />
+
+              <h2 className="mt-4 text-2xl font-bold text-[#101922]">
+                Appointment confirmed!
+              </h2>
+              <p className="mt-2 text-sm text-[#57606D]">
+                Your appointment has been successfully booked.
               </p>
-            </div>
 
-            {notice && (
-              <p
-                className="rounded-xl bg-[#D5E6E4]/40 p-3 text-sm leading-6 text-[#101922]"
-                role="status"
+              <div className="mx-auto mt-6 max-w-md rounded-xl bg-[#D5E6E4]/40 p-5 text-left text-sm text-[#101922]">
+                <p>
+                  <strong>Reference:</strong> {confirmation.reference}
+                </p>
+                <p className="mt-2">
+                  <strong>Service:</strong> {confirmation.service}
+                </p>
+                <p className="mt-2">
+                  <strong>Doctor:</strong> {confirmation.doctor}
+                </p>
+                <p className="mt-2">
+                  <strong>Date:</strong> {dateLabel(confirmation.date)}
+                </p>
+                <p className="mt-2">
+                  <strong>Time:</strong> {confirmation.time}
+                </p>
+              </div>
+
+              <Link
+                to="/patient/dashboard"
+                className={`${primaryButton} mx-auto mt-6 max-w-md`}
               >
-                {notice}
-              </p>
-            )}
+                View my appointments
+              </Link>
+            </div>
+          )}
 
-            <button
-              type="button"
-              onClick={confirmAppointment}
-              disabled={
-                booking ||
-                availabilityLoading ||
-                !selectedSlot ||
-                !session ||
-                profile?.role !== 'patient'
-              }
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#A44829] px-5 py-3 font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          {notice && step !== 6 && (
+            <p
+              className="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-800"
+              role="alert"
             >
-              <CalendarDays size={18} />
-              {booking ? 'Booking...' : 'Confirm appointment'}
-            </button>
-          </div>
+              {notice}
+            </p>
+          )}
+
+          {step !== 6 && (
+            <div className="mt-7 flex flex-col-reverse gap-3 border-t border-[#CABFAA]/60 pt-5 sm:flex-row sm:justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice('')
+                  setStep((current) => Math.max(current - 1, 1))
+                }}
+                disabled={step === 1 || booking}
+                className={secondaryButton}
+              >
+                Back
+              </button>
+
+              {step < 5 ? (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  disabled={
+                    (step === 4 &&
+                      (availabilityLoading ||
+                        !!availabilityError ||
+                        !selectedSlot))
+                  }
+                  className={primaryButton}
+                >
+                  Continue
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={confirmAppointment}
+                  disabled={
+                    booking ||
+                    availabilityLoading ||
+                    !selectedSlot ||
+                    !session ||
+                    profile?.role !== 'patient'
+                  }
+                  className={primaryButton}
+                >
+                  <CalendarDays size={18} />
+                  {booking ? 'Booking...' : 'Confirm appointment'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>
