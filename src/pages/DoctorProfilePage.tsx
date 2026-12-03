@@ -87,14 +87,20 @@ export default function DoctorProfilePage() {
       }
 
       setDoctor(doctorResult.data as Doctor)
+
       setServices(
-  (serviceResult.data ?? []).flatMap((row) =>
-    (row.services ?? []).map((service) => ({
-      service_id: row.service_id,
-      services: service,
-    }))
-  )
-)
+        (serviceResult.data ?? []).flatMap((row) =>
+          row.services
+            ? [
+                {
+                  service_id: row.service_id,
+                  services: row.services,
+                },
+              ]
+            : []
+        )
+      )
+
       setDepartments((departmentResult.data ?? []) as Department[])
       setLoading(false)
     }
