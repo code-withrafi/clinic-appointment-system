@@ -17,6 +17,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import SiteFooter from './SiteFooter'
 import HealthBot from '../home/HealthBot'
 import PageTransition from './PageTransition'
+import logo from '../../assets/logo.png'
 
 type AccountMenuProps = {
   fullName: string
@@ -142,13 +143,15 @@ export default function PublicLayout() {
         >
           <Link
             to={isAdmin ? '/admin' : '/'}
-            className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight text-[#101922]"
+            className="flex shrink-0 items-center"
             onClick={closeMenus}
+            aria-label="CarePoint home"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D5E6E4] text-[#A44829]">
-              <Stethoscope size={22} />
-            </span>
-            CarePoint
+            <img
+              src={logo}
+              alt="CarePoint logo"
+              className="h-12 w-45 object-contain"
+            />
           </Link>
 
           {/* Desktop navigation */}
