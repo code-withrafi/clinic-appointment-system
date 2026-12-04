@@ -196,6 +196,11 @@ export default function PublicLayout() {
                   <CalendarDays size={17} />
                   My Appointments
                 </Link>
+
+                <Link to="/book" className={navLink}>
+                  <CalendarDays size={17} />
+                  Book Appointment
+                </Link>
               </>
             )}
 
@@ -331,6 +336,15 @@ export default function PublicLayout() {
                   >
                     <CalendarDays size={17} />
                     My Appointments
+                  </Link>
+
+                  <Link
+                    to="/book"
+                    className={navLink}
+                    onClick={closeMenus}
+                  >
+                    <CalendarDays size={17} />
+                    Book Appointment
                   </Link>
                 </>
               )}
