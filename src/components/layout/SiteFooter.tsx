@@ -1,20 +1,25 @@
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, HeartPulse, Stethoscope } from 'lucide-react'
+import { ArrowUpRight, HeartPulse } from 'lucide-react'
+import logo from '../../assets/logo1.png'
 
 export default function SiteFooter() {
   return (
     <footer className="border-t border-[#DCE5E2] bg-[#F5F8F6]">
       <div className="mx-auto max-w-7xl px-6 py-12 sm:px-8 lg:py-14">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr]">
+
+          {/* Brand */}
           <div>
             <Link
               to="/"
               className="inline-flex items-center gap-3"
               aria-label="CarePoint home"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#D5E6E4] text-[#A44829]">
-                <Stethoscope size={23} />
-              </span>
+              <img
+                src={logo}
+                alt="CarePoint logo"
+                className="h-11 w-11 rounded-xl object-contain"
+              />
 
               <span className="text-xl font-bold tracking-tight text-[#101922]">
                 CarePoint
@@ -33,6 +38,7 @@ export default function SiteFooter() {
             </div>
           </div>
 
+          {/* Explore */}
           <div>
             <h3 className="font-bold text-[#101922]">
               Explore
@@ -40,32 +46,26 @@ export default function SiteFooter() {
 
             <ul className="mt-4 space-y-3 text-sm text-[#57606D]">
               <li>
-                <Link
-                  to="/"
-                  className="transition hover:text-[#A44829]"
-                >
+                <Link to="/" className="transition hover:text-[#A44829]">
                   Home
                 </Link>
               </li>
+
               <li>
-                <Link
-                  to="/doctors"
-                  className="transition hover:text-[#A44829]"
-                >
+                <Link to="/doctors" className="transition hover:text-[#A44829]">
                   Find a Doctor
                 </Link>
               </li>
+
               <li>
-                <Link
-                  to="/services"
-                  className="transition hover:text-[#A44829]"
-                >
+                <Link to="/services" className="transition hover:text-[#A44829]">
                   Our Services
                 </Link>
               </li>
             </ul>
           </div>
 
+          {/* Patient Resources */}
           <div>
             <h3 className="font-bold text-[#101922]">
               Patient resources
@@ -81,31 +81,33 @@ export default function SiteFooter() {
                   <ArrowUpRight size={14} />
                 </Link>
               </li>
+
               <li>
-                <Link
-                  to="/login"
-                  className="transition hover:text-[#A44829]"
-                >
+                <Link to="/login" className="transition hover:text-[#A44829]">
                   Patient Login
                 </Link>
               </li>
+
               <li>
-                <Link
-                  to="/register"
-                  className="transition hover:text-[#A44829]"
-                >
+                <Link to="/register" className="transition hover:text-[#A44829]">
                   Create an Account
                 </Link>
               </li>
             </ul>
           </div>
+
         </div>
 
+        {/* Copyright */}
         <div className="mt-10 flex flex-col gap-3 border-t border-[#DCE5E2] pt-6 text-xs leading-5 text-[#57606D] sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} CarePoint Clinic Appointment System | NexGenDev.All rights reserved.
+            © {new Date().getFullYear()} CarePoint Clinic Appointment System
+            {' | '}NexGenDev. All rights reserved.
           </p>
-          <p>Designed to make appointment management simpler.</p>
+
+          <p>
+            Designed to make appointment management simpler.
+          </p>
         </div>
       </div>
     </footer>
