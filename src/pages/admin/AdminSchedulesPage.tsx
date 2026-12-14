@@ -27,6 +27,9 @@ type BlockedTime = {
   reason: string | null
 }
 
+const CLINIC_TIME_ZONE = 'Asia/Shanghai'
+const CLINIC_UTC_OFFSET = '+08:00'
+
 const weekdays = [
   'Sunday',
   'Monday',
@@ -57,26 +60,73 @@ const emptyBlock = {
 
 function doctorLabel(doctorId: string, doctors: Doctor[]) {
   const doctor = doctors.find((item) => item.id === doctorId)
+
   return doctor
     ? `${doctor.full_name} — ${doctor.specialty}`
     : 'Unknown doctor'
 }
 
-function toShanghaiIso(date: string, time: string) {
-  // Treat form values as clinic time, UTC+08:00, regardless of PC timezone.
-  return new Date(`${date}T${time}:00+08:00`).toISOString()
+/**
+ * Converts a date and time entered in the clinic's local timezone
+ * into an explicit ISO timestamp with the Shanghai UTC+08:00 offset.
+ *
+ * Example:
+ * Input: 2026-12-21 and 10:00
+ * Output: 2026-12-21T10:00:00+08:00
+ *
+ * PostgreSQL TIMESTAMPTZ will store this as:
+ * 2026-12-21 02:00:00+00
+ *
+ * Do not use the computer's local timezone for this conversion.
+ */
+function toShanghaiIso(date: string, time: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new Error('Invalid date. Please select a valid date.')
+  }
+
+  if (!/^\d{2}:\d{2}$/.test(time)) {
+    throw new Error('Invalid time. Please select a valid time.')
+  }
+
+  const [year, month, day] = date.split('-').map(Number)
+  const [hour, minute] = time.split(':').map(Number)
+
+  const validationDate = new Date(Date.UTC(year, month - 1, day, hour, minute))
+
+  const isValid =
+    validationDate.getUTCFullYear() === year &&
+    validationDate.getUTCMonth() === month - 1 &&
+    validationDate.getUTCDate() === day &&
+    validationDate.getUTCHours() === hour &&
+    validationDate.getUTCMinutes() === minute
+
+  if (!isValid || hour > 23 || minute > 59) {
+    throw new Error('Invalid date or time. Please check your entries.')
+  }
+
+  return `${date}T${time}:00${CLINIC_UTC_OFFSET}`
 }
 
+/**
+ * Converts a database timestamp into date and time values
+ * for the clinic's Asia/Shanghai timezone.
+ */
 function fromShanghaiIso(value: string) {
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error('Unable to read the saved blocked-period timestamp.')
+  }
+
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai',
+    timeZone: CLINIC_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-  }).formatToParts(new Date(value))
+  }).formatToParts(date)
 
   const part = (type: string) =>
     parts.find((item) => item.type === type)?.value ?? ''
@@ -87,21 +137,32 @@ function fromShanghaiIso(value: string) {
   }
 }
 
+/**
+ * Displays database timestamps in the clinic's timezone.
+ */
 function displayShanghai(value: string) {
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) {
+    return 'Invalid date'
+  }
+
   return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Shanghai',
+    timeZone: CLINIC_TIME_ZONE,
     dateStyle: 'medium',
     timeStyle: 'short',
-  }).format(new Date(value))
+  }).format(date)
 }
 
 export default function AdminSchedulesPage() {
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [schedules, setSchedules] = useState<Schedule[]>([])
   const [blockedTimes, setBlockedTimes] = useState<BlockedTime[]>([])
+
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [saving, setSaving] = useState(false)
+
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -114,8 +175,11 @@ export default function AdminSchedulesPage() {
   const [blockForm, setBlockForm] = useState(emptyBlock)
 
   const loadData = useCallback(async (refresh = false) => {
-    if (refresh) setRefreshing(true)
-    else setLoading(true)
+    if (refresh) {
+      setRefreshing(true)
+    } else {
+      setLoading(true)
+    }
 
     setError('')
 
@@ -124,11 +188,15 @@ export default function AdminSchedulesPage() {
         .from('doctors')
         .select('id, full_name, specialty, is_active')
         .order('full_name'),
+
       supabase
         .from('doctor_schedules')
-        .select('id, doctor_id, day_of_week, start_time, end_time, slot_interval_minutes, is_active')
+        .select(
+          'id, doctor_id, day_of_week, start_time, end_time, slot_interval_minutes, is_active'
+        )
         .order('day_of_week')
         .order('start_time'),
+
       supabase
         .from('blocked_times')
         .select('id, doctor_id, start_at, end_at, reason')
@@ -141,7 +209,8 @@ export default function AdminSchedulesPage() {
 
     if (failure) {
       setError(
-        'Unable to load schedules. Check administrator authorization, table grants, and RLS policies.'
+        failure.message ||
+          'Unable to load schedules. Check administrator authorization, table grants, and RLS policies.'
       )
     } else {
       setDoctors((doctorResult.data ?? []) as Doctor[])
@@ -154,12 +223,12 @@ export default function AdminSchedulesPage() {
   }, [])
 
   useEffect(() => {
-  const timer = window.setTimeout(() => {
-    void loadData()
-  }, 0)
+    const timer = window.setTimeout(() => {
+      void loadData()
+    }, 0)
 
-  return () => window.clearTimeout(timer)
-}, [loadData])
+    return () => window.clearTimeout(timer)
+  }, [loadData])
 
   function startNewSchedule() {
     setEditingScheduleId(null)
@@ -171,6 +240,7 @@ export default function AdminSchedulesPage() {
 
   function editSchedule(schedule: Schedule) {
     setEditingScheduleId(schedule.id)
+
     setScheduleForm({
       doctor_id: schedule.doctor_id,
       day_of_week: String(schedule.day_of_week),
@@ -179,6 +249,7 @@ export default function AdminSchedulesPage() {
       slot_interval_minutes: String(schedule.slot_interval_minutes),
       is_active: schedule.is_active,
     })
+
     setScheduleFormOpen(true)
     setError('')
     setMessage('')
@@ -186,6 +257,7 @@ export default function AdminSchedulesPage() {
 
   async function saveSchedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
     setError('')
     setMessage('')
 
@@ -231,16 +303,25 @@ export default function AdminSchedulesPage() {
       return
     }
 
-    setMessage(editingScheduleId ? 'Schedule updated.' : 'Schedule created.')
+    setMessage(
+      editingScheduleId ? 'Schedule updated.' : 'Schedule created.'
+    )
+
     setScheduleFormOpen(false)
     setEditingScheduleId(null)
+
     await loadData(true)
   }
 
   async function deleteSchedule(schedule: Schedule) {
-    if (!window.confirm(
-      `Delete the ${weekdays[schedule.day_of_week]} schedule for ${doctorLabel(schedule.doctor_id, doctors)}?`
-    )) return
+    const confirmed = window.confirm(
+      `Delete the ${weekdays[schedule.day_of_week]} schedule for ${doctorLabel(
+        schedule.doctor_id,
+        doctors
+      )}?`
+    )
+
+    if (!confirmed) return
 
     const { error: deleteError } = await supabase
       .from('doctor_schedules')
@@ -253,41 +334,55 @@ export default function AdminSchedulesPage() {
     }
 
     setMessage('Schedule deleted.')
+
     await loadData(true)
   }
 
   function startNewBlock() {
     setEditingBlockId(null)
+
     setBlockForm({
       ...emptyBlock,
       start_date: '',
       end_date: '',
     })
+
     setBlockFormOpen(true)
     setError('')
     setMessage('')
   }
 
   function editBlock(block: BlockedTime) {
-    const start = fromShanghaiIso(block.start_at)
-    const end = fromShanghaiIso(block.end_at)
+    try {
+      const start = fromShanghaiIso(block.start_at)
+      const end = fromShanghaiIso(block.end_at)
 
-    setEditingBlockId(block.id)
-    setBlockForm({
-      doctor_id: block.doctor_id ?? '',
-      start_date: start.date,
-      start_time: start.time,
-      end_date: end.date,
-      end_time: end.time,
-      reason: block.reason ?? '',
-    })
-    setBlockFormOpen(true)
-    setError('')
-    setMessage('')
+      setEditingBlockId(block.id)
+
+      setBlockForm({
+        doctor_id: block.doctor_id ?? '',
+        start_date: start.date,
+        start_time: start.time,
+        end_date: end.date,
+        end_time: end.time,
+        reason: block.reason ?? '',
+      })
+
+      setBlockFormOpen(true)
+      setError('')
+      setMessage('')
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to load this blocked period for editing.'
+      )
+    }
   }
 
   async function saveBlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
     setError('')
     setMessage('')
 
@@ -301,10 +396,31 @@ export default function AdminSchedulesPage() {
       return
     }
 
-    const startAt = toShanghaiIso(blockForm.start_date, blockForm.start_time)
-    const endAt = toShanghaiIso(blockForm.end_date, blockForm.end_time)
+    let startAt: string
+    let endAt: string
 
-    if (new Date(startAt).getTime() >= new Date(endAt).getTime()) {
+    try {
+      // Both values are explicitly interpreted as Asia/Shanghai time.
+      startAt = toShanghaiIso(
+        blockForm.start_date,
+        blockForm.start_time
+      )
+
+      endAt = toShanghaiIso(
+        blockForm.end_date,
+        blockForm.end_time
+      )
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Invalid blocked-period date or time.'
+      )
+      return
+    }
+
+    // Compare the actual instants represented by the explicit offsets.
+    if (Date.parse(startAt) >= Date.parse(endAt)) {
       setError('The end date/time must be later than the start date/time.')
       return
     }
@@ -332,9 +448,16 @@ export default function AdminSchedulesPage() {
       return
     }
 
-    setMessage(editingBlockId ? 'Blocked period updated.' : 'Blocked period created.')
+    setMessage(
+      editingBlockId
+        ? 'Blocked period updated.'
+        : 'Blocked period created.'
+    )
+
     setBlockFormOpen(false)
     setEditingBlockId(null)
+    setBlockForm(emptyBlock)
+
     await loadData(true)
   }
 
@@ -352,6 +475,7 @@ export default function AdminSchedulesPage() {
     }
 
     setMessage('Blocked period deleted.')
+
     await loadData(true)
   }
 
@@ -360,13 +484,18 @@ export default function AdminSchedulesPage() {
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <p className="text-sm font-semibold text-[#A44829]">ADMINISTRATION</p>
+            <p className="text-sm font-semibold text-[#A44829]">
+              ADMINISTRATION
+            </p>
+
             <h1 className="mt-2 text-3xl font-bold text-[#101922]">
               Schedules & blocked times
             </h1>
+
             <p className="mt-2 text-[#57606D]">
               Configure weekly clinic hours and unavailable periods.
             </p>
+
             <p className="mt-1 text-xs text-[#57606D]">
               All dates and times are interpreted in Asia/Shanghai (UTC+08:00).
             </p>
@@ -378,46 +507,72 @@ export default function AdminSchedulesPage() {
             disabled={loading || refreshing}
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#CABFAA] bg-white px-4 py-3 text-sm font-semibold disabled:opacity-50"
           >
-            <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+            <RefreshCw
+              size={16}
+              className={refreshing ? 'animate-spin' : ''}
+            />
             Refresh
           </button>
         </div>
 
         {message && (
-          <p role="status" className="mt-6 rounded-xl bg-[#D5E6E4] p-4 text-sm text-[#101922]">
+          <p
+            role="status"
+            className="mt-6 rounded-xl bg-[#D5E6E4] p-4 text-sm text-[#101922]"
+          >
             {message}
           </p>
         )}
+
         {error && (
-          <p role="alert" className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-800">
+          <p
+            role="alert"
+            className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-800"
+          >
             {error}
           </p>
         )}
 
+        {/* WEEKLY SCHEDULES */}
         <section className="mt-8">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-xl font-bold text-[#101922]">Weekly schedules</h2>
+              <h2 className="text-xl font-bold text-[#101922]">
+                Weekly schedules
+              </h2>
+
               <p className="mt-1 text-sm text-[#57606D]">
                 Weekdays use Sunday = 0 through Saturday = 6.
               </p>
             </div>
+
             <button
               type="button"
               onClick={startNewSchedule}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#A44829] px-4 py-3 text-sm font-semibold text-white"
             >
-              <Plus size={17} /> Add schedule
+              <Plus size={17} />
+              Add schedule
             </button>
           </div>
 
           {scheduleFormOpen && (
-            <form onSubmit={saveSchedule} className="mt-5 rounded-2xl border border-[#DCE5E2] bg-white p-5 sm:p-7">
+            <form
+              onSubmit={saveSchedule}
+              className="mt-5 rounded-2xl border border-[#DCE5E2] bg-white p-5 sm:p-7"
+            >
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-lg font-bold text-[#101922]">
-                  {editingScheduleId ? 'Edit schedule' : 'New weekly schedule'}
+                  {editingScheduleId
+                    ? 'Edit schedule'
+                    : 'New weekly schedule'}
                 </h3>
-                <button type="button" onClick={() => setScheduleFormOpen(false)} aria-label="Close schedule form">
+
+                <button
+                  type="button"
+                  onClick={() => setScheduleFormOpen(false)}
+                  aria-label="Close schedule form"
+                >
                   <X size={19} />
                 </button>
               </div>
@@ -425,11 +580,23 @@ export default function AdminSchedulesPage() {
               <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="text-sm font-semibold">
                   Doctor *
-                  <select required value={scheduleForm.doctor_id} onChange={(e) => setScheduleForm({ ...scheduleForm, doctor_id: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] bg-white px-3 py-3 font-normal">
+                  <select
+                    required
+                    value={scheduleForm.doctor_id}
+                    onChange={(e) =>
+                      setScheduleForm({
+                        ...scheduleForm,
+                        doctor_id: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] bg-white px-3 py-3 font-normal"
+                  >
                     <option value="">Select doctor</option>
+
                     {doctors.map((doctor) => (
                       <option key={doctor.id} value={doctor.id}>
-                        {doctor.full_name}{doctor.is_active ? '' : ' (inactive)'}
+                        {doctor.full_name}
+                        {doctor.is_active ? '' : ' (inactive)'}
                       </option>
                     ))}
                   </select>
@@ -437,37 +604,105 @@ export default function AdminSchedulesPage() {
 
                 <label className="text-sm font-semibold">
                   Weekday *
-                  <select value={scheduleForm.day_of_week} onChange={(e) => setScheduleForm({ ...scheduleForm, day_of_week: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] bg-white px-3 py-3 font-normal">
-                    {weekdays.map((day, index) => <option key={day} value={index}>{day}</option>)}
+                  <select
+                    value={scheduleForm.day_of_week}
+                    onChange={(e) =>
+                      setScheduleForm({
+                        ...scheduleForm,
+                        day_of_week: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] bg-white px-3 py-3 font-normal"
+                  >
+                    {weekdays.map((day, index) => (
+                      <option key={day} value={index}>
+                        {day}
+                      </option>
+                    ))}
                   </select>
                 </label>
 
                 <label className="text-sm font-semibold">
                   Slot interval (minutes) *
-                  <input type="number" min={5} max={240} step={1} required value={scheduleForm.slot_interval_minutes} onChange={(e) => setScheduleForm({ ...scheduleForm, slot_interval_minutes: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal" />
+                  <input
+                    type="number"
+                    min={5}
+                    max={240}
+                    step={1}
+                    required
+                    value={scheduleForm.slot_interval_minutes}
+                    onChange={(e) =>
+                      setScheduleForm({
+                        ...scheduleForm,
+                        slot_interval_minutes: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal"
+                  />
                 </label>
 
                 <label className="text-sm font-semibold">
-                  Opening time *
-                  <input type="time" required value={scheduleForm.start_time} onChange={(e) => setScheduleForm({ ...scheduleForm, start_time: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal" />
+                  Opening time (Shanghai) *
+                  <input
+                    type="time"
+                    required
+                    value={scheduleForm.start_time}
+                    onChange={(e) =>
+                      setScheduleForm({
+                        ...scheduleForm,
+                        start_time: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal"
+                  />
                 </label>
 
                 <label className="text-sm font-semibold">
-                  Closing time *
-                  <input type="time" required value={scheduleForm.end_time} onChange={(e) => setScheduleForm({ ...scheduleForm, end_time: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal" />
+                  Closing time (Shanghai) *
+                  <input
+                    type="time"
+                    required
+                    value={scheduleForm.end_time}
+                    onChange={(e) =>
+                      setScheduleForm({
+                        ...scheduleForm,
+                        end_time: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal"
+                  />
                 </label>
 
                 <label className="flex items-center gap-3 text-sm font-medium">
-                  <input type="checkbox" checked={scheduleForm.is_active} onChange={(e) => setScheduleForm({ ...scheduleForm, is_active: e.target.checked })} className="size-4 accent-[#A44829]" />
+                  <input
+                    type="checkbox"
+                    checked={scheduleForm.is_active}
+                    onChange={(e) =>
+                      setScheduleForm({
+                        ...scheduleForm,
+                        is_active: e.target.checked,
+                      })
+                    }
+                    className="size-4 accent-[#A44829]"
+                  />
                   Schedule is active
                 </label>
               </div>
 
               <div className="mt-5 flex flex-wrap gap-3">
-                <button type="submit" disabled={saving} className="rounded-xl bg-[#A44829] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-xl bg-[#A44829] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                >
                   {saving ? 'Saving...' : 'Save schedule'}
                 </button>
-                <button type="button" onClick={() => setScheduleFormOpen(false)} className="rounded-xl border border-[#CABFAA] px-5 py-3 text-sm font-semibold">
+
+                <button
+                  type="button"
+                  onClick={() => setScheduleFormOpen(false)}
+                  className="rounded-xl border border-[#CABFAA] px-5 py-3 text-sm font-semibold"
+                >
                   Close
                 </button>
               </div>
@@ -476,33 +711,69 @@ export default function AdminSchedulesPage() {
 
           <div className="mt-5 overflow-x-auto rounded-2xl border border-[#DCE5E2] bg-white">
             {loading ? (
-              <p className="p-8 text-center text-sm text-[#57606D]">Loading schedules...</p>
+              <p className="p-8 text-center text-sm text-[#57606D]">
+                Loading schedules...
+              </p>
             ) : schedules.length === 0 ? (
-              <p className="p-8 text-center text-sm text-[#57606D]">No weekly schedules yet. Add a schedule to make slots available.</p>
+              <p className="p-8 text-center text-sm text-[#57606D]">
+                No weekly schedules yet. Add a schedule to make slots available.
+              </p>
             ) : (
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead className="bg-[#F1F5F3] text-[#57606D]">
                   <tr>
                     <th className="px-4 py-3">Doctor</th>
                     <th className="px-4 py-3">Day</th>
-                    <th className="px-4 py-3">Hours</th>
+                    <th className="px-4 py-3">Hours (Shanghai)</th>
                     <th className="px-4 py-3">Interval</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Actions</th>
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-[#E8ECEA]">
                   {schedules.map((schedule) => (
                     <tr key={schedule.id}>
-                      <td className="px-4 py-4">{doctorLabel(schedule.doctor_id, doctors)}</td>
-                      <td className="px-4 py-4">{weekdays[schedule.day_of_week]}</td>
-                      <td className="px-4 py-4">{schedule.start_time.slice(0, 5)}–{schedule.end_time.slice(0, 5)}</td>
-                      <td className="px-4 py-4">{schedule.slot_interval_minutes} min</td>
-                      <td className="px-4 py-4">{schedule.is_active ? 'Active' : 'Inactive'}</td>
+                      <td className="px-4 py-4">
+                        {doctorLabel(schedule.doctor_id, doctors)}
+                      </td>
+
+                      <td className="px-4 py-4">
+                        {weekdays[schedule.day_of_week]}
+                      </td>
+
+                      <td className="px-4 py-4">
+                        {schedule.start_time.slice(0, 5)}–
+                        {schedule.end_time.slice(0, 5)}
+                      </td>
+
+                      <td className="px-4 py-4">
+                        {schedule.slot_interval_minutes} min
+                      </td>
+
+                      <td className="px-4 py-4">
+                        {schedule.is_active ? 'Active' : 'Inactive'}
+                      </td>
+
                       <td className="px-4 py-4">
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => editSchedule(schedule)} aria-label="Edit schedule" className="rounded-lg border border-[#CABFAA] p-2"><Pencil size={15} /></button>
-                          <button type="button" onClick={() => void deleteSchedule(schedule)} aria-label="Delete schedule" className="rounded-lg border border-[#CABFAA] p-2 text-red-700"><Trash2 size={15} /></button>
+                          <button
+                            type="button"
+                            onClick={() => editSchedule(schedule)}
+                            aria-label="Edit schedule"
+                            className="rounded-lg border border-[#CABFAA] p-2"
+                          >
+                            <Pencil size={15} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void deleteSchedule(schedule)}
+                            aria-label="Delete schedule"
+                            className="rounded-lg border border-[#CABFAA] p-2 text-red-700"
+                          >
+                            <Trash2 size={15} />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -513,76 +784,174 @@ export default function AdminSchedulesPage() {
           </div>
         </section>
 
+        {/* BLOCKED PERIODS */}
         <section className="mt-12">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-xl font-bold text-[#101922]">Blocked periods</h2>
+              <h2 className="text-xl font-bold text-[#101922]">
+                Blocked periods
+              </h2>
+
               <p className="mt-1 text-sm text-[#57606D]">
-                Use a clinic-wide block for holidays or a doctor-specific block for leave.
+                Use a clinic-wide block for holidays or a doctor-specific block
+                for leave.
               </p>
             </div>
+
             <button
               type="button"
               onClick={startNewBlock}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#A44829] px-4 py-3 text-sm font-semibold text-white"
             >
-              <Plus size={17} /> Block time
+              <Plus size={17} />
+              Block time
             </button>
           </div>
 
           {blockFormOpen && (
-            <form onSubmit={saveBlock} className="mt-5 rounded-2xl border border-[#DCE5E2] bg-white p-5 sm:p-7">
+            <form
+              onSubmit={saveBlock}
+              className="mt-5 rounded-2xl border border-[#DCE5E2] bg-white p-5 sm:p-7"
+            >
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-lg font-bold text-[#101922]">
-                  {editingBlockId ? 'Edit blocked period' : 'New blocked period'}
+                  {editingBlockId
+                    ? 'Edit blocked period'
+                    : 'New blocked period'}
                 </h3>
-                <button type="button" onClick={() => setBlockFormOpen(false)} aria-label="Close blocked period form">
+
+                <button
+                  type="button"
+                  onClick={() => setBlockFormOpen(false)}
+                  aria-label="Close blocked period form"
+                >
                   <X size={19} />
                 </button>
               </div>
 
+              <p className="mt-2 text-xs text-[#57606D]">
+                All entered dates and times use Asia/Shanghai (UTC+08:00),
+                regardless of your computer's timezone.
+              </p>
+
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label className="text-sm font-semibold">
                   Scope *
-                  <select value={blockForm.doctor_id} onChange={(e) => setBlockForm({ ...blockForm, doctor_id: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] bg-white px-3 py-3 font-normal">
+                  <select
+                    value={blockForm.doctor_id}
+                    onChange={(e) =>
+                      setBlockForm({
+                        ...blockForm,
+                        doctor_id: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] bg-white px-3 py-3 font-normal"
+                  >
                     <option value="">Entire clinic</option>
+
                     {doctors.map((doctor) => (
-                      <option key={doctor.id} value={doctor.id}>{doctor.full_name}</option>
+                      <option key={doctor.id} value={doctor.id}>
+                        {doctor.full_name}
+                      </option>
                     ))}
                   </select>
                 </label>
 
                 <label className="text-sm font-semibold">
                   Reason
-                  <input maxLength={250} value={blockForm.reason} onChange={(e) => setBlockForm({ ...blockForm, reason: e.target.value })} placeholder="Holiday, leave, maintenance..." className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal" />
+                  <input
+                    maxLength={250}
+                    value={blockForm.reason}
+                    onChange={(e) =>
+                      setBlockForm({
+                        ...blockForm,
+                        reason: e.target.value,
+                      })
+                    }
+                    placeholder="Holiday, leave, maintenance..."
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal"
+                  />
                 </label>
 
                 <label className="text-sm font-semibold">
                   Start date *
-                  <input type="date" required value={blockForm.start_date} onChange={(e) => setBlockForm({ ...blockForm, start_date: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal" />
+                  <input
+                    type="date"
+                    required
+                    value={blockForm.start_date}
+                    onChange={(e) =>
+                      setBlockForm({
+                        ...blockForm,
+                        start_date: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal"
+                  />
                 </label>
 
                 <label className="text-sm font-semibold">
-                  Start time *
-                  <input type="time" required value={blockForm.start_time} onChange={(e) => setBlockForm({ ...blockForm, start_time: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal" />
+                  Start time (Shanghai) *
+                  <input
+                    type="time"
+                    required
+                    value={blockForm.start_time}
+                    onChange={(e) =>
+                      setBlockForm({
+                        ...blockForm,
+                        start_time: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal"
+                  />
                 </label>
 
                 <label className="text-sm font-semibold">
                   End date *
-                  <input type="date" required value={blockForm.end_date} onChange={(e) => setBlockForm({ ...blockForm, end_date: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal" />
+                  <input
+                    type="date"
+                    required
+                    value={blockForm.end_date}
+                    onChange={(e) =>
+                      setBlockForm({
+                        ...blockForm,
+                        end_date: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal"
+                  />
                 </label>
 
                 <label className="text-sm font-semibold">
-                  End time *
-                  <input type="time" required value={blockForm.end_time} onChange={(e) => setBlockForm({ ...blockForm, end_time: e.target.value })} className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal" />
+                  End time (Shanghai) *
+                  <input
+                    type="time"
+                    required
+                    value={blockForm.end_time}
+                    onChange={(e) =>
+                      setBlockForm({
+                        ...blockForm,
+                        end_time: e.target.value,
+                      })
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#CABFAA] px-3 py-3 font-normal"
+                  />
                 </label>
               </div>
 
               <div className="mt-5 flex flex-wrap gap-3">
-                <button type="submit" disabled={saving} className="rounded-xl bg-[#A44829] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-xl bg-[#A44829] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                >
                   {saving ? 'Saving...' : 'Save blocked period'}
                 </button>
-                <button type="button" onClick={() => setBlockFormOpen(false)} className="rounded-xl border border-[#CABFAA] px-5 py-3 text-sm font-semibold">
+
+                <button
+                  type="button"
+                  onClick={() => setBlockFormOpen(false)}
+                  className="rounded-xl border border-[#CABFAA] px-5 py-3 text-sm font-semibold"
+                >
                   Close
                 </button>
               </div>
@@ -591,37 +960,80 @@ export default function AdminSchedulesPage() {
 
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             {loading ? (
-              <p className="rounded-xl bg-white p-8 text-sm text-[#57606D]">Loading blocked periods...</p>
+              <p className="rounded-xl bg-white p-8 text-sm text-[#57606D]">
+                Loading blocked periods...
+              </p>
             ) : blockedTimes.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#CABFAA] bg-white p-8 text-sm text-[#57606D]">No blocked periods recorded.</p>
+              <p className="rounded-xl border border-dashed border-[#CABFAA] bg-white p-8 text-sm text-[#57606D]">
+                No blocked periods recorded.
+              </p>
             ) : (
               blockedTimes.map((block) => (
-                <article key={block.id} className="rounded-2xl border border-[#DCE5E2] bg-white p-5">
+                <article
+                  key={block.id}
+                  className="rounded-2xl border border-[#DCE5E2] bg-white p-5"
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
                       <div className="rounded-xl bg-[#F1F5F3] p-3">
-                        <CalendarClock size={20} className="text-[#A44829]" />
+                        <CalendarClock
+                          size={20}
+                          className="text-[#A44829]"
+                        />
                       </div>
+
                       <div>
                         <h3 className="font-bold text-[#101922]">
-                          {block.doctor_id ? doctorLabel(block.doctor_id, doctors) : 'Entire clinic'}
+                          {block.doctor_id
+                            ? doctorLabel(block.doctor_id, doctors)
+                            : 'Entire clinic'}
                         </h3>
-                        <p className="mt-2 text-sm text-[#57606D]">{displayShanghai(block.start_at)}</p>
-                        <p className="text-sm text-[#57606D]">to {displayShanghai(block.end_at)}</p>
-                        {block.reason && <p className="mt-2 text-sm text-[#101922]">{block.reason}</p>}
+
+                        <p className="mt-2 text-sm text-[#57606D]">
+                          {displayShanghai(block.start_at)}
+                        </p>
+
+                        <p className="text-sm text-[#57606D]">
+                          to {displayShanghai(block.end_at)}
+                        </p>
+
+                        {block.reason && (
+                          <p className="mt-2 text-sm text-[#101922]">
+                            {block.reason}
+                          </p>
+                        )}
                       </div>
                     </div>
+
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => editBlock(block)} aria-label="Edit blocked period" className="rounded-lg border border-[#CABFAA] p-2"><Pencil size={15} /></button>
-                      <button type="button" onClick={() => void deleteBlock(block)} aria-label="Delete blocked period" className="rounded-lg border border-[#CABFAA] p-2 text-red-700"><Trash2 size={15} /></button>
+                      <button
+                        type="button"
+                        onClick={() => editBlock(block)}
+                        aria-label="Edit blocked period"
+                        className="rounded-lg border border-[#CABFAA] p-2"
+                      >
+                        <Pencil size={15} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void deleteBlock(block)}
+                        aria-label="Delete blocked period"
+                        className="rounded-lg border border-[#CABFAA] p-2 text-red-700"
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     </div>
                   </div>
                 </article>
               ))
             )}
           </div>
+
           <p className="mt-3 text-xs leading-5 text-[#57606D]">
-            Up to 500 blocked periods are displayed. Deleting a block restores availability only where the doctor schedule, appointment status, and other blocks permit it.
+            Up to 500 blocked periods are displayed. Deleting a block restores
+            availability only where the doctor schedule, appointment status,
+            and other blocks permit it.
           </p>
         </section>
       </div>
