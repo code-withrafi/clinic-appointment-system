@@ -1,5 +1,10 @@
-import { useState } from 'react'
-import { Link, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import {
+  Link,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom'
 import {
   CalendarDays,
   ChevronDown,
@@ -13,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+
 import { useAuth } from '../../contexts/AuthContext'
 import SiteFooter from './SiteFooter'
 import HealthBot from '../home/HealthBot'
@@ -28,6 +34,186 @@ type AccountMenuProps = {
   closeMenus: () => void
   handleSignOut: () => void
 }
+
+/* -------------------------------------------------------
+   CarePoint Initial Loader
+------------------------------------------------------- */
+
+function CarePointLoader() {
+  return (
+    <div
+      className="flex min-h-screen flex-col items-center justify-center bg-[#101922] px-6"
+      role="status"
+      aria-label="Loading CarePoint"
+    >
+      <div className="flex flex-col items-center">
+        {/* Logo */}
+        <div className="mb-7 flex h-24 w-24 items-center justify-center rounded-3xl bg-white shadow-2xl shadow-black/20">
+          <img
+            src={logo}
+            alt="CarePoint"
+            className="h-16 w-16 object-contain"
+          />
+        </div>
+
+        {/* Brand Name */}
+        <h1 className="text-3xl font-bold tracking-tight text-white">
+          CarePoint
+        </h1>
+
+        <p className="mt-2 text-sm text-[#D5E6E4]">
+          Your health, our priority.
+        </p>
+
+        {/* Four Circle Ripple Animation */}
+        <div className="carepoint-loader mt-12" aria-hidden="true">
+          {[0, 1, 2, 3].map((item) => (
+            <div className="circle" key={item}>
+              <div className="dot" />
+              <div className="outline" />
+            </div>
+          ))}
+        </div>
+
+        {/* Loading Text */}
+        <p className="mt-8 text-xs font-medium tracking-wide text-white/60">
+          Preparing your experience...
+        </p>
+      </div>
+
+      <style>{`
+        .carepoint-loader {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          --color: #D5E6E4;
+          --animation: 2s ease-in-out infinite;
+        }
+
+        .carepoint-loader .circle {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          position: relative;
+          width: 20px;
+          height: 20px;
+          border: 2px solid var(--color);
+          border-radius: 50%;
+          margin: 0 10px;
+          background-color: transparent;
+          animation: cp-circle-keys var(--animation);
+        }
+
+        .carepoint-loader .dot {
+          position: absolute;
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          background-color: var(--color);
+          animation: cp-dot-keys var(--animation);
+        }
+
+        .carepoint-loader .outline {
+          position: absolute;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          animation: cp-outline-keys var(--animation);
+        }
+
+        .carepoint-loader .circle:nth-child(2) {
+          animation-delay: 0.3s;
+        }
+
+        .carepoint-loader .circle:nth-child(3) {
+          animation-delay: 0.6s;
+        }
+
+        .carepoint-loader .circle:nth-child(4) {
+          animation-delay: 0.9s;
+        }
+
+        .carepoint-loader .circle:nth-child(2) .dot {
+          animation-delay: 0.3s;
+        }
+
+        .carepoint-loader .circle:nth-child(3) .dot {
+          animation-delay: 0.6s;
+        }
+
+        .carepoint-loader .circle:nth-child(4) .dot {
+          animation-delay: 0.9s;
+        }
+
+        .carepoint-loader .circle:nth-child(1) .outline {
+          animation-delay: 0.9s;
+        }
+
+        .carepoint-loader .circle:nth-child(2) .outline {
+          animation-delay: 1.2s;
+        }
+
+        .carepoint-loader .circle:nth-child(3) .outline {
+          animation-delay: 1.5s;
+        }
+
+        .carepoint-loader .circle:nth-child(4) .outline {
+          animation-delay: 1.8s;
+        }
+
+        @keyframes cp-circle-keys {
+          0%, 100% {
+            transform: scale(1);
+            opacity: 1;
+          }
+
+          50% {
+            transform: scale(1.5);
+            opacity: 0.5;
+          }
+        }
+
+        @keyframes cp-dot-keys {
+          0%, 100% {
+            transform: scale(1);
+          }
+
+          50% {
+            transform: scale(0);
+          }
+        }
+
+        @keyframes cp-outline-keys {
+          0% {
+            transform: scale(0);
+            outline: 2px solid var(--color);
+            outline-offset: 0;
+            opacity: 1;
+          }
+
+          100% {
+            transform: scale(1);
+            outline: 0 solid transparent;
+            outline-offset: 20px;
+            opacity: 0;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .carepoint-loader .circle,
+          .carepoint-loader .dot,
+          .carepoint-loader .outline {
+            animation: none;
+          }
+        }
+      `}</style>
+    </div>
+  )
+}
+
+/* -------------------------------------------------------
+   Account Dropdown
+------------------------------------------------------- */
 
 function AccountMenu({
   fullName,
@@ -63,6 +249,7 @@ function AccountMenu({
           <p className="truncate text-sm font-semibold">
             {fullName || 'Account'}
           </p>
+
           <p className="mt-1 text-xs capitalize text-[#57606D]">
             {role || 'User'}
           </p>
@@ -99,13 +286,44 @@ function AccountMenu({
   )
 }
 
+/* -------------------------------------------------------
+   Public Layout
+------------------------------------------------------- */
+
 export default function PublicLayout() {
   const { session, profile, loading, signOut } = useAuth()
+
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+
+  // Show the loader only on the initial home page visit.
+  const [loaderVisible, setLoaderVisible] = useState(
+    () => location.pathname === '/',
+  )
+
+  const [loaderFading, setLoaderFading] = useState(false)
+
+  // Loader timing and fade-out.
+  useEffect(() => {
+    if (!loaderVisible) return
+
+    const fadeTimer = window.setTimeout(() => {
+      setLoaderFading(true)
+    }, 1400)
+
+    const hideTimer = window.setTimeout(() => {
+      setLoaderVisible(false)
+    }, 1900)
+
+    return () => {
+      window.clearTimeout(fadeTimer)
+      window.clearTimeout(hideTimer)
+    }
+  }, [loaderVisible])
 
   const isAdmin = profile?.role === 'admin'
   const isPatient = profile?.role === 'patient'
@@ -136,6 +354,19 @@ export default function PublicLayout() {
 
   return (
     <div className="min-h-screen bg-white text-[#101922]">
+      {/* Initial Home Page Loader */}
+      {loaderVisible && (
+        <div
+          className={`fixed inset-0 z-[100] transition-opacity duration-500 ease-in-out ${
+            loaderFading
+              ? 'pointer-events-none opacity-0'
+              : 'opacity-100'
+          }`}
+        >
+          <CarePointLoader />
+        </div>
+      )}
+
       <header className="sticky top-0 z-40 border-b border-[#DCE5E2] bg-white/95 backdrop-blur">
         <nav
           className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8"
@@ -154,7 +385,7 @@ export default function PublicLayout() {
             />
           </Link>
 
-          {/* Desktop navigation */}
+          {/* Desktop Navigation */}
           <div className="hidden items-center gap-1 lg:flex">
             {!session && (
               <>
@@ -252,7 +483,7 @@ export default function PublicLayout() {
             )}
           </div>
 
-          {/* Mobile menu button */}
+          {/* Mobile Menu Button */}
           <button
             type="button"
             className="rounded-lg border border-[#DCE5E2] p-2 text-[#101922] lg:hidden"
@@ -268,7 +499,7 @@ export default function PublicLayout() {
           </button>
         </nav>
 
-        {/* Mobile navigation */}
+        {/* Mobile Navigation */}
         {mobileMenuOpen && (
           <div className="border-t border-[#DCE5E2] bg-white px-4 py-3 lg:hidden">
             <div className="mx-auto flex max-w-7xl flex-col gap-1">
@@ -410,6 +641,7 @@ export default function PublicLayout() {
                     <p className="px-3 text-sm font-semibold">
                       {profile.full_name || 'My Account'}
                     </p>
+
                     <p className="px-3 pt-1 text-xs capitalize text-[#57606D]">
                       {profile.role}
                     </p>
@@ -457,13 +689,14 @@ export default function PublicLayout() {
         )}
       </header>
 
+      {/* Page Content */}
       <main>
         <PageTransition>
           <Outlet />
         </PageTransition>
       </main>
 
-      {/* HealthBot: visitors and patients only; never admins */}
+      {/* HealthBot: Visitors and Patients Only */}
       {!loading && (!session || isPatient) && <HealthBot />}
 
       <SiteFooter />
