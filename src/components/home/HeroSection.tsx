@@ -173,7 +173,7 @@ export default function HeroSection() {
           {/* Doctor photograph */}
           <div className="motion-card relative overflow-hidden rounded-[2rem] border-[5px] border-white bg-[#DCEBE4] shadow-[0_28px_80px_rgba(34,75,61,0.16)] sm:rounded-[2.5rem] sm:border-[6px]">
             <img
-              src="https://6af1f11384dbf461b656a2ce.imgix.net/sandbox/asian-woman-doctor-encouragement-supportive-cansor-patient-after-consult-examine-clinic-hospital-health-ideas-concept.jpg"
+              src="https://6b202705cfb5ff904cf57190.imgix.net/sandbox/asian-woman-doctor-encouragement-supportive-cansor-patient-after-consult-examine-clinic-hospital-health-ideas-concept.jpg"
               alt="Doctor welcoming patients at a healthcare clinic"
               className="aspect-[4/4.5] w-full object-cover object-center sm:aspect-[4/4.4]"
               fetchPriority="high"
