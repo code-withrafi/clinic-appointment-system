@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -29,7 +30,8 @@ type AvailableSlot = {
   end_at: string
 }
 
-const gridMask = 'radial-gradient(ellipse 80% 120% at 85% 0%, #000 0%, transparent 70%)'
+const gridMask =
+  'radial-gradient(ellipse 80% 120% at 85% 0%, #000 0%, transparent 70%)'
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-US', {
@@ -68,6 +70,110 @@ function statusLabel(status: Appointment['status']) {
     : status.charAt(0).toUpperCase() + status.slice(1)
 }
 
+/* Reusable animated loader */
+function DashboardLoader({ label = 'Loading...' }: { label?: string }) {
+  return (
+    <div
+      className="flex flex-col items-center justify-center gap-4 py-10"
+      role="status"
+      aria-label={label}
+    >
+      <div className="dashboard-loader" />
+      <p className="text-sm font-medium text-[#4A5F66]">{label}</p>
+
+      <style>{`
+        .dashboard-loader {
+          width: 120px;
+          height: 20px;
+          background:
+            linear-gradient(#000 50%, #0000 0),
+            linear-gradient(#0000 50%, #000 0),
+            linear-gradient(#000 50%, #0000 0),
+            linear-gradient(#0000 50%, #000 0),
+            linear-gradient(#000 50%, #0000 0),
+            linear-gradient(#0000 50%, #000 0)
+            #ddd;
+          background-size: calc(100% / 6 + 1px) 200%;
+          background-repeat: no-repeat;
+          animation: dashboard-loader-animation 2s infinite;
+        }
+
+        @keyframes dashboard-loader-animation {
+          0% {
+            background-position:
+              calc(0 * 100% / 5) 100%,
+              calc(1 * 100% / 5) 0%,
+              calc(2 * 100% / 5) 100%,
+              calc(3 * 100% / 5) 0%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          16.67% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 0%,
+              calc(2 * 100% / 5) 100%,
+              calc(3 * 100% / 5) 0%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          33.33% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 100%,
+              calc(3 * 100% / 5) 0%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          50% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 0%,
+              calc(3 * 100% / 5) 0%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          66.67% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 0%,
+              calc(3 * 100% / 5) 100%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          83.33% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 0%,
+              calc(3 * 100% / 5) 100%,
+              calc(4 * 100% / 5) 0%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          100% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 0%,
+              calc(3 * 100% / 5) 100%,
+              calc(4 * 100% / 5) 0%,
+              calc(5 * 100% / 5) 100%;
+          }
+        }
+      `}</style>
+    </div>
+  )
+}
+
 export default function PatientDashboardPage() {
   const { profile } = useAuth()
 
@@ -84,7 +190,8 @@ export default function PatientDashboardPage() {
   const [reschedulingId, setReschedulingId] = useState<string | null>(null)
   const [rescheduleDate, setRescheduleDate] = useState('')
   const [rescheduleSlots, setRescheduleSlots] = useState<AvailableSlot[]>([])
-  const [rescheduleSlot, setRescheduleSlot] = useState<AvailableSlot | null>(null)
+  const [rescheduleSlot, setRescheduleSlot] =
+    useState<AvailableSlot | null>(null)
   const [slotsLoading, setSlotsLoading] = useState(false)
 
   const loadAppointments = useCallback(async (isRefresh = false) => {
@@ -93,34 +200,38 @@ export default function PatientDashboardPage() {
 
     setError('')
 
-    const { data, error: queryError } = await supabase
-      .from('appointments')
-      .select(`
-        id,
-        start_at,
-        end_at,
-        status,
-        doctors (
-          full_name,
-          specialty
-        ),
-        services (
-          name
-        )
-      `)
-      .order('start_at', { ascending: false })
+    try {
+      const { data, error: queryError } = await supabase
+        .from('appointments')
+        .select(`
+          id,
+          start_at,
+          end_at,
+          status,
+          doctors (
+            full_name,
+            specialty
+          ),
+          services (
+            name
+          )
+        `)
+        .order('start_at', { ascending: false })
 
-    // Capture the current time right when the request finishes
-    setNow(Date.now())
+      setNow(Date.now())
 
-    if (queryError) {
+      if (queryError) {
+        setError('We could not load your appointments. Please try again.')
+      } else {
+        setAppointments((data ?? []) as unknown as Appointment[])
+      }
+    } catch (loadError) {
+      console.error('Appointment loading error:', loadError)
       setError('We could not load your appointments. Please try again.')
-    } else {
-      setAppointments((data ?? []) as unknown as Appointment[])
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
     }
-
-    setLoading(false)
-    setRefreshing(false)
   }, [])
 
   useEffect(() => {
@@ -138,19 +249,24 @@ export default function PatientDashboardPage() {
     setActionError('')
     setActionLoading(true)
 
-    const { error } = await supabase.rpc('cancel_appointment', {
-      p_appointment_id: appointmentId,
-    })
+    try {
+      const { error } = await supabase.rpc('cancel_appointment', {
+        p_appointment_id: appointmentId,
+      })
 
-    setActionLoading(false)
+      if (error) {
+        setActionError(error.message)
+        return
+      }
 
-    if (error) {
-      setActionError(error.message)
-      return
+      setActionMessage('Appointment cancelled successfully.')
+      await loadAppointments(true)
+    } catch (cancelError) {
+      console.error('Appointment cancellation error:', cancelError)
+      setActionError('Could not cancel this appointment. Please try again.')
+    } finally {
+      setActionLoading(false)
     }
-
-    setActionMessage('Appointment cancelled successfully.')
-    await loadAppointments(true)
   }
 
   async function loadRescheduleSlots(appointment: Appointment, date: string) {
@@ -163,31 +279,35 @@ export default function PatientDashboardPage() {
 
     setSlotsLoading(true)
 
-    const { data: details, error: detailsError } = await supabase
-      .from('appointments')
-      .select('doctor_id, service_id')
-      .eq('id', appointment.id)
-      .single()
+    try {
+      const { data: details, error: detailsError } = await supabase
+        .from('appointments')
+        .select('doctor_id, service_id')
+        .eq('id', appointment.id)
+        .single()
 
-    if (detailsError || !details) {
-      setActionError('Could not load appointment details.')
-      setSlotsLoading(false)
-      return
-    }
+      if (detailsError || !details) {
+        setActionError('Could not load appointment details.')
+        return
+      }
 
-    const { data, error } = await supabase.rpc('get_available_slots', {
-      p_doctor_id: details.doctor_id,
-      p_service_id: details.service_id,
-      p_date: date,
-    })
+      const { data, error } = await supabase.rpc('get_available_slots', {
+        p_doctor_id: details.doctor_id,
+        p_service_id: details.service_id,
+        p_date: date,
+      })
 
-    if (error) {
+      if (error) {
+        setActionError('Could not load available times.')
+      } else {
+        setRescheduleSlots((data ?? []) as AvailableSlot[])
+      }
+    } catch (slotError) {
+      console.error('Available slot loading error:', slotError)
       setActionError('Could not load available times.')
-    } else {
-      setRescheduleSlots((data ?? []) as AvailableSlot[])
+    } finally {
+      setSlotsLoading(false)
     }
-
-    setSlotsLoading(false)
   }
 
   async function confirmReschedule() {
@@ -199,24 +319,30 @@ export default function PatientDashboardPage() {
     setActionError('')
     setActionLoading(true)
 
-    const { error } = await supabase.rpc('reschedule_appointment', {
-      p_appointment_id: reschedulingId,
-      p_new_start_at: rescheduleSlot.start_at,
-    })
+    try {
+      const { error } = await supabase.rpc('reschedule_appointment', {
+        p_appointment_id: reschedulingId,
+        p_new_start_at: rescheduleSlot.start_at,
+      })
 
-    setActionLoading(false)
+      if (error) {
+        setActionError(error.message)
+        return
+      }
 
-    if (error) {
-      setActionError(error.message)
-      return
+      setActionMessage('Appointment rescheduled successfully.')
+      setReschedulingId(null)
+      setRescheduleDate('')
+      setRescheduleSlots([])
+      setRescheduleSlot(null)
+
+      await loadAppointments(true)
+    } catch (rescheduleError) {
+      console.error('Appointment rescheduling error:', rescheduleError)
+      setActionError('Could not reschedule this appointment. Please try again.')
+    } finally {
+      setActionLoading(false)
     }
-
-    setActionMessage('Appointment rescheduled successfully.')
-    setReschedulingId(null)
-    setRescheduleDate('')
-    setRescheduleSlots([])
-    setRescheduleSlot(null)
-    await loadAppointments(true)
   }
 
   const upcoming =
@@ -226,12 +352,12 @@ export default function PatientDashboardPage() {
           .filter(
             (appointment) =>
               appointment.status === 'confirmed' &&
-              new Date(appointment.start_at).getTime() >= now
+              new Date(appointment.start_at).getTime() >= now,
           )
           .sort(
             (a, b) =>
               new Date(a.start_at).getTime() -
-              new Date(b.start_at).getTime()
+              new Date(b.start_at).getTime(),
           )
 
   const history =
@@ -240,7 +366,7 @@ export default function PatientDashboardPage() {
       : appointments.filter(
           (appointment) =>
             appointment.status !== 'confirmed' ||
-            new Date(appointment.start_at).getTime() < now
+            new Date(appointment.start_at).getTime() < now,
         )
 
   return (
@@ -312,7 +438,7 @@ export default function PatientDashboardPage() {
                 {loading
                   ? '—'
                   : appointments.filter(
-                      (appointment) => appointment.status === 'completed'
+                      (appointment) => appointment.status === 'completed',
                     ).length}
               </p>
             </div>
@@ -396,8 +522,8 @@ export default function PatientDashboardPage() {
           </div>
 
           {loading ? (
-            <div className="mt-5 rounded-2xl border border-[#D9E4E8] bg-white p-8 text-center text-[#4A5F66]">
-              Loading your appointments...
+            <div className="mt-5 rounded-2xl border border-[#D9E4E8] bg-white">
+              <DashboardLoader label="Loading your appointments..." />
             </div>
           ) : upcoming.length === 0 ? (
             <div className="mt-5 rounded-2xl border border-dashed border-[#B8CBD1] bg-white px-6 py-12 text-center">
@@ -457,7 +583,8 @@ export default function PatientDashboardPage() {
                     </p>
                     <p className="flex items-center gap-2.5">
                       <Clock3 size={17} className="text-[#16766A]" />
-                      {formatTime(appointment.start_at)} – {formatTime(appointment.end_at)}
+                      {formatTime(appointment.start_at)} –{' '}
+                      {formatTime(appointment.end_at)}
                     </p>
                   </div>
 
@@ -482,7 +609,9 @@ export default function PatientDashboardPage() {
                         setActionError('')
                         setActionMessage('')
                         setReschedulingId(
-                          reschedulingId === appointment.id ? null : appointment.id
+                          reschedulingId === appointment.id
+                            ? null
+                            : appointment.id,
                         )
                         setRescheduleDate('')
                         setRescheduleSlots([])
@@ -507,23 +636,29 @@ export default function PatientDashboardPage() {
                             timeZone: 'Asia/Shanghai',
                           })}
                           onChange={(event) =>
-                            void loadRescheduleSlots(appointment, event.target.value)
+                            void loadRescheduleSlots(
+                              appointment,
+                              event.target.value,
+                            )
                           }
                           className="mt-2 block w-full rounded-lg border border-[#C5D5DA] bg-white px-3 py-2.5 font-normal text-[#0E2A33] focus:border-[#16766A] focus:outline-none focus:ring-2 focus:ring-[#16766A]/25"
                         />
                       </label>
 
                       {slotsLoading && (
-                        <p className="mt-4 text-sm text-[#4A5F66]">
-                          Loading available times...
-                        </p>
+                        <div className="mt-3 rounded-lg bg-white">
+                          <DashboardLoader label="Loading available times..." />
+                        </div>
                       )}
 
-                      {!slotsLoading && rescheduleDate && rescheduleSlots.length === 0 && (
-                        <p className="mt-4 text-sm text-[#4A5F66]">
-                          No available times for this date. Try another date.
-                        </p>
-                      )}
+                      {!slotsLoading &&
+                        rescheduleDate &&
+                        rescheduleSlots.length === 0 &&
+                        !actionError && (
+                          <p className="mt-4 text-sm text-[#4A5F66]">
+                            No available times for this date. Try another date.
+                          </p>
+                        )}
 
                       {rescheduleSlots.length > 0 && (
                         <>
@@ -553,7 +688,9 @@ export default function PatientDashboardPage() {
                             onClick={() => void confirmReschedule()}
                             className="mt-4 rounded-xl bg-[#16766A] px-5 py-2.5 font-semibold text-white transition hover:bg-[#0F5C51] disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            {actionLoading ? 'Processing...' : 'Confirm new time'}
+                            {actionLoading
+                              ? 'Processing...'
+                              : 'Confirm new time'}
                           </button>
                         </>
                       )}
@@ -575,8 +712,8 @@ export default function PatientDashboardPage() {
           </p>
 
           {loading ? (
-            <div className="mt-4 rounded-xl border border-[#D9E4E8] bg-white p-5 text-sm text-[#4A5F66]">
-              Loading history...
+            <div className="mt-4 rounded-2xl border border-[#D9E4E8] bg-white">
+              <DashboardLoader label="Loading appointment history..." />
             </div>
           ) : history.length === 0 ? (
             <div className="mt-4 rounded-xl border border-[#D9E4E8] bg-white p-5 text-sm text-[#4A5F66]">

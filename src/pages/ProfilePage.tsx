@@ -1,3 +1,4 @@
+
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -12,6 +13,117 @@ import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 
 type AccountRole = 'patient' | 'admin'
+
+function ProfileLoader() {
+  return (
+    <div
+      className="flex min-h-[300px] flex-col items-center justify-center gap-5"
+      role="status"
+      aria-label="Loading your profile"
+    >
+      <div className="profile-loader" />
+      <p className="text-sm font-medium text-[#57606D]">
+        Loading your profile...
+      </p>
+
+      <style>{`
+        .profile-loader {
+          width: 120px;
+          height: 20px;
+          background:
+            linear-gradient(#000 50%, #0000 0),
+            linear-gradient(#0000 50%, #000 0),
+            linear-gradient(#000 50%, #0000 0),
+            linear-gradient(#0000 50%, #000 0),
+            linear-gradient(#000 50%, #0000 0),
+            linear-gradient(#0000 50%, #000 0)
+            #ddd;
+          background-size: calc(100% / 6 + 1px) 200%;
+          background-repeat: no-repeat;
+          animation: profile-loader-animation 2s infinite;
+        }
+
+        @keyframes profile-loader-animation {
+          0% {
+            background-position:
+              calc(0 * 100% / 5) 100%,
+              calc(1 * 100% / 5) 0%,
+              calc(2 * 100% / 5) 100%,
+              calc(3 * 100% / 5) 0%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          16.67% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 0%,
+              calc(2 * 100% / 5) 100%,
+              calc(3 * 100% / 5) 0%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          33.33% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 100%,
+              calc(3 * 100% / 5) 0%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          50% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 0%,
+              calc(3 * 100% / 5) 0%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          66.67% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 0%,
+              calc(3 * 100% / 5) 100%,
+              calc(4 * 100% / 5) 100%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          83.33% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 0%,
+              calc(3 * 100% / 5) 100%,
+              calc(4 * 100% / 5) 0%,
+              calc(5 * 100% / 5) 0%;
+          }
+
+          100% {
+            background-position:
+              calc(0 * 100% / 5) 0%,
+              calc(1 * 100% / 5) 100%,
+              calc(2 * 100% / 5) 0%,
+              calc(3 * 100% / 5) 100%,
+              calc(4 * 100% / 5) 0%,
+              calc(5 * 100% / 5) 100%;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .profile-loader {
+            animation-duration: 4s;
+          }
+        }
+      `}</style>
+    </div>
+  )
+}
 
 export default function ProfilePage() {
   const { session, profile, refreshProfile } = useAuth()
@@ -176,7 +288,9 @@ export default function ProfilePage() {
     }
 
     if (!accountRole) {
-      setError('Your account information could not be verified. Please reload the page.')
+      setError(
+        'Your account information could not be verified. Please reload the page.',
+      )
       return
     }
 
@@ -318,9 +432,7 @@ export default function ProfilePage() {
             )}
 
             {initialLoading ? (
-              <p className="py-6 text-sm text-[#57606D]">
-                Loading your profile...
-              </p>
+              <ProfileLoader />
             ) : (
               <>
                 <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-8">

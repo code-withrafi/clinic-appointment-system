@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -10,6 +11,10 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
 
 type Doctor = {
   id: string
@@ -50,6 +55,102 @@ type ServiceAvailability = {
   error: string
 }
 
+// --------------------------------------------------
+// ANIMATED LOADER
+// --------------------------------------------------
+
+function DoctorProfileLoader({
+  label = 'Loading...',
+}: {
+  label?: string
+}) {
+  return (
+    <div
+      className="flex flex-col items-center justify-center gap-5 py-8"
+      role="status"
+      aria-live="polite"
+    >
+      <style>{`
+        .carepoint-loader {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+          height: 28px;
+        }
+
+        .carepoint-loader span {
+          display: block;
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #A44829;
+          animation: carepoint-loader-wave 2s infinite ease-in-out;
+        }
+
+        .carepoint-loader span:nth-child(1) {
+          animation-delay: 0s;
+        }
+
+        .carepoint-loader span:nth-child(2) {
+          animation-delay: 0.1s;
+        }
+
+        .carepoint-loader span:nth-child(3) {
+          animation-delay: 0.2s;
+        }
+
+        .carepoint-loader span:nth-child(4) {
+          animation-delay: 0.3s;
+        }
+
+        .carepoint-loader span:nth-child(5) {
+          animation-delay: 0.4s;
+        }
+
+        .carepoint-loader span:nth-child(6) {
+          animation-delay: 0.5s;
+        }
+
+        @keyframes carepoint-loader-wave {
+          0%, 60%, 100% {
+            transform: translateY(0);
+            opacity: 0.45;
+          }
+
+          30% {
+            transform: translateY(-12px);
+            opacity: 1;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .carepoint-loader span {
+            animation-duration: 4s;
+          }
+        }
+      `}</style>
+
+      <div className="carepoint-loader" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+      </div>
+
+      <p className="text-sm font-medium text-[#57606D]">
+        {label}
+      </p>
+    </div>
+  )
+}
+
+// --------------------------------------------------
+// DATE AND TIME HELPERS
+// --------------------------------------------------
+
 const getShanghaiDate = (offset = 0) => {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Shanghai',
@@ -86,6 +187,10 @@ const formatTime = (value: string) =>
     minute: '2-digit',
   })
 
+// --------------------------------------------------
+// DOCTOR PROFILE PAGE
+// --------------------------------------------------
+
 export default function DoctorProfilePage() {
   const { id } = useParams<{ id: string }>()
   const { session } = useAuth()
@@ -93,16 +198,18 @@ export default function DoctorProfilePage() {
   const [doctor, setDoctor] = useState<Doctor | null>(null)
   const [services, setServices] = useState<DoctorService[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
+
   const [availability, setAvailability] = useState<
     Record<string, ServiceAvailability>
   >({})
+
   const [availabilityLoading, setAvailabilityLoading] = useState(false)
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   // --------------------------------------------------
-  // Load doctor profile and assigned services
+  // LOAD DOCTOR PROFILE AND ASSIGNED SERVICES
   // --------------------------------------------------
 
   useEffect(() => {
@@ -117,69 +224,85 @@ export default function DoctorProfilePage() {
 
       setLoading(true)
       setError('')
+      setDoctor(null)
+      setServices([])
+      setDepartments([])
       setAvailability({})
 
-      const [doctorResult, serviceResult, departmentResult] =
-        await Promise.all([
-          supabase
-            .from('doctors')
-            .select('id, full_name, specialty, bio, photo_url')
-            .eq('id', id)
-            .eq('is_active', true)
-            .maybeSingle(),
+      try {
+        const [doctorResult, serviceResult, departmentResult] =
+          await Promise.all([
+            supabase
+              .from('doctors')
+              .select('id, full_name, specialty, bio, photo_url')
+              .eq('id', id)
+              .eq('is_active', true)
+              .maybeSingle(),
 
-          supabase
-            .from('doctor_services')
-            .select(`
-              service_id,
-              services (
-                id,
-                name,
-                description,
-                duration_minutes,
-                department_id
-              )
-            `)
-            .eq('doctor_id', id),
+            supabase
+              .from('doctor_services')
+              .select(`
+                service_id,
+                services (
+                  id,
+                  name,
+                  description,
+                  duration_minutes,
+                  department_id
+                )
+              `)
+              .eq('doctor_id', id),
 
-          supabase.from('departments').select('id, name'),
-        ])
+            supabase
+              .from('departments')
+              .select('id, name'),
+          ])
 
-      if (!active) return
+        if (!active) return
 
-      if (
-        doctorResult.error ||
-        serviceResult.error ||
-        departmentResult.error
-      ) {
-        setError('Unable to load this profile. Please try again.')
-        setLoading(false)
-        return
+        if (
+          doctorResult.error ||
+          serviceResult.error ||
+          departmentResult.error
+        ) {
+          setError('Unable to load this profile. Please try again.')
+          return
+        }
+
+        if (!doctorResult.data) {
+          setError(
+            'This doctor could not be found or is no longer available.',
+          )
+          return
+        }
+
+        setDoctor(doctorResult.data as Doctor)
+
+        setServices(
+          (serviceResult.data ?? []).flatMap((row) =>
+            row.services
+              ? [
+                  {
+                    service_id: row.service_id,
+                    services: row.services,
+                  },
+                ]
+              : [],
+          ),
+        )
+
+        setDepartments((departmentResult.data ?? []) as Department[])
+      } catch (err) {
+        console.error('Unable to load doctor profile:', err)
+
+        if (active) {
+          setError('Unable to load this profile. Please try again.')
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
       }
-
-      if (!doctorResult.data) {
-        setError('This doctor could not be found or is no longer available.')
-        setLoading(false)
-        return
-      }
-
-      setDoctor(doctorResult.data as Doctor)
-
-      setServices(
-        (serviceResult.data ?? []).flatMap((row) =>
-          row.services
-            ? [
-                {
-                  service_id: row.service_id,
-                  services: row.services,
-                },
-              ]
-            : [],
-        ),
-      )
-
-      setDepartments((departmentResult.data ?? []) as Department[])
-      setLoading(false)
     }
 
     void loadProfile()
@@ -190,7 +313,7 @@ export default function DoctorProfilePage() {
   }, [id])
 
   // --------------------------------------------------
-  // Load actual available appointment slots
+  // LOAD ACTUAL AVAILABLE APPOINTMENT SLOTS
   // --------------------------------------------------
 
   useEffect(() => {
@@ -207,6 +330,7 @@ export default function DoctorProfilePage() {
       setAvailability({})
 
       const serviceItems = services.filter((item) => item.services)
+
       const dates = Array.from({ length: 7 }, (_, index) =>
         getShanghaiDate(index),
       )
@@ -235,7 +359,7 @@ export default function DoctorProfilePage() {
 
                   return {
                     date,
-                    slots: [],
+                    slots: [] as AvailableSlot[],
                     failed: true,
                   }
                 }
@@ -280,7 +404,9 @@ export default function DoctorProfilePage() {
 
         console.error('Unexpected availability error:', err)
       } finally {
-        if (active) setAvailabilityLoading(false)
+        if (active) {
+          setAvailabilityLoading(false)
+        }
       }
     }
 
@@ -292,19 +418,20 @@ export default function DoctorProfilePage() {
   }, [session, doctor, services])
 
   // --------------------------------------------------
-  // Loading and error states
+  // PROFILE LOADING STATE
   // --------------------------------------------------
 
   if (loading) {
     return (
-      <section
-        className="mx-auto max-w-5xl px-6 py-20 text-center text-[#57606D]"
-        role="status"
-      >
-        Loading doctor profile...
+      <section className="mx-auto max-w-5xl px-6 py-20">
+        <DoctorProfileLoader label="Loading doctor profile..." />
       </section>
     )
   }
+
+  // --------------------------------------------------
+  // ERROR STATE
+  // --------------------------------------------------
 
   if (error || !doctor) {
     return (
@@ -321,14 +448,15 @@ export default function DoctorProfilePage() {
           to="/doctors"
           className="mt-6 inline-flex items-center gap-2 font-semibold text-[#A44829]"
         >
-          <ArrowLeft size={18} /> Back to doctors
+          <ArrowLeft size={18} />
+          Back to doctors
         </Link>
       </section>
     )
   }
 
   // --------------------------------------------------
-  // Doctor profile
+  // DOCTOR PROFILE
   // --------------------------------------------------
 
   return (
@@ -420,6 +548,7 @@ export default function DoctorProfilePage() {
                   <p className="text-xs font-bold uppercase tracking-widest text-[#A44829]">
                     PROFILE
                   </p>
+
                   <h2 className="mt-1 text-xl font-bold text-[#101922] sm:text-2xl">
                     About the doctor
                   </h2>
@@ -444,6 +573,7 @@ export default function DoctorProfilePage() {
                     <p className="text-xs font-bold uppercase tracking-widest text-[#A44829]">
                       BOOKING
                     </p>
+
                     <h2 className="mt-1 text-xl font-bold text-[#101922] sm:text-2xl">
                       Appointment services
                     </h2>
@@ -543,13 +673,10 @@ export default function DoctorProfilePage() {
                                 </p>
                               </div>
                             ) : availabilityLoading ? (
-                              <div
-                                className="mt-4 rounded-xl bg-[#F8FAF9] p-4"
-                                role="status"
-                              >
-                                <p className="text-sm text-[#57606D]">
-                                  Checking available dates...
-                                </p>
+                              <div className="mt-4 rounded-xl bg-[#F8FAF9] p-4">
+                                <DoctorProfileLoader
+                                  label="Checking available dates..."
+                                />
                               </div>
                             ) : serviceAvailability?.error ? (
                               <p

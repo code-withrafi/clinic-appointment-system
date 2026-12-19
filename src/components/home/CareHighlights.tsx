@@ -1,3 +1,5 @@
+
+import { useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -36,13 +38,26 @@ const steps = [
 ]
 
 export default function CareHighlights() {
+  const [mousePosition, setMousePosition] = useState({ x: 50, y: 50 })
+  const [isHovered, setIsHovered] = useState(false)
+
+  const handleMouseMove = (event: MouseEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+
+    setMousePosition({
+      x: ((event.clientX - rect.left) / rect.width) * 100,
+      y: ((event.clientY - rect.top) / rect.height) * 100,
+    })
+  }
+
   return (
     <section className="relative overflow-hidden bg-[#F5F8F6] px-6 py-20 sm:px-8 sm:py-24">
-      {/* Subtle background decoration */}
+      {/* Background decoration */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -right-24 -top-28 h-80 w-80 rounded-full border-[48px] border-[#D5E6E4]/40"
       />
+
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -bottom-32 -left-24 h-72 w-72 rounded-full bg-[#D5E6E4]/40 blur-3xl"
@@ -68,53 +83,107 @@ export default function CareHighlights() {
           </div>
         </Reveal>
 
-        <div className="relative mt-14 grid gap-5 md:grid-cols-3 md:gap-6">
-          {/* Connecting line on desktop */}
+        {/* StackedLogos-inspired grid */}
+        <Reveal delay={100}>
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-[16.5%] right-[16.5%] top-10 hidden border-t-2 border-dashed border-[#C8DAD3] md:block"
-          />
+            className="group/grid relative mt-14 overflow-hidden rounded-3xl border border-[#DCE7E1] bg-white/70"
+            onMouseMove={handleMouseMove}
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+          >
+            {/* Mouse-following background glow */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-500"
+              style={{
+                opacity: isHovered ? 1 : 0.35,
+                background: `radial-gradient(
+                  550px circle at ${mousePosition.x}% ${mousePosition.y}%,
+                  rgba(66, 108, 103, 0.13),
+                  transparent 70%
+                )`,
+              }}
+            />
 
-          {steps.map((step, index) => {
-            const Icon = step.icon
+            {/* Outer border glow */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20 rounded-3xl transition-opacity duration-500"
+              style={{
+                opacity: isHovered ? 1 : 0,
+                background: `radial-gradient(
+                  450px circle at ${mousePosition.x}% ${mousePosition.y}%,
+                  rgba(66, 108, 103, 0.3),
+                  transparent 70%
+                )`,
+                maskImage:
+                  'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                maskComposite: 'exclude',
+                padding: '1px',
+              }}
+            />
 
-            return (
-              <Reveal key={step.number} delay={index * 120}>
-                <article className="motion-card group relative h-full rounded-2xl border border-[#E0E8E3] bg-white p-6 shadow-[0_4px_20px_rgb(16_25_34_/_3%)] sm:p-7">
-                  <div className="flex items-center justify-between">
-                    <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#D5E6E4] bg-[#F5F8F6] text-[#426C67] transition duration-300 group-hover:border-[#426C67] group-hover:bg-[#173B39] group-hover:text-white">
-                      <Icon size={25} strokeWidth={1.8} />
+            {/* Grid columns */}
+            <div className="relative z-10 grid grid-cols-1 divide-y divide-[#DCE7E1] md:grid-cols-3 md:divide-x md:divide-y-0">
+              {steps.map((step, index) => {
+                const Icon = step.icon
+
+                return (
+                  <article
+                    key={step.number}
+                    className="group/card relative flex min-h-[330px] flex-col p-7 transition-colors duration-500 hover:bg-white/50 sm:p-9 lg:p-10"
+                    style={{
+                      animationDelay: `${index * 150}ms`,
+                    }}
+                  >
+                    {/* Individual hover glow */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#D5E6E4]/30 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover/card:opacity-100"
+                    />
+
+                    <div className="relative z-10 flex items-center justify-between">
+                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#D5E6E4] bg-[#F5F8F6] text-[#426C67] transition-all duration-300 group-hover/card:border-[#173B39] group-hover/card:bg-[#173B39] group-hover/card:text-white group-hover/card:shadow-lg group-hover/card:shadow-[#173B39]/15">
+                        <Icon size={25} strokeWidth={1.8} />
+                      </div>
+
+                      <span className="font-heading text-4xl font-bold tracking-tight text-[#E2EAE6] transition-all duration-300 group-hover/card:scale-105 group-hover/card:text-[#C5DCD4]">
+                        {step.number}
+                      </span>
                     </div>
 
-                    <span className="font-heading text-4xl font-bold tracking-tight text-[#E2EAE6] transition-colors duration-300 group-hover:text-[#D5E6E4]">
-                      {step.number}
-                    </span>
-                  </div>
+                    <div className="relative z-10 mt-8">
+                      <h3 className="text-xl font-bold tracking-tight text-[#101922] transition-colors duration-300 group-hover/card:text-[#426C67]">
+                        {step.title}
+                      </h3>
 
-                  <h3 className="mt-7 text-xl font-bold tracking-tight text-[#101922]">
-                    {step.title}
-                  </h3>
+                      <p className="mt-3 min-h-[4.5rem] text-sm leading-7 text-[#57606D]">
+                        {step.description}
+                      </p>
+                    </div>
 
-                  <p className="mt-3 min-h-[4.5rem] text-sm leading-7 text-[#57606D]">
-                    {step.description}
-                  </p>
+                    <div className="relative z-10 mt-auto flex items-center gap-2 border-t border-[#E8EEEA] pt-5 text-sm font-semibold text-[#426C67]">
+                      <CheckCircle2
+                        size={16}
+                        className="shrink-0 transition-transform duration-300 group-hover/card:scale-110"
+                      />
+                      {step.detail}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          </div>
+        </Reveal>
 
-                  <div className="mt-6 flex items-center gap-2 border-t border-[#E8EEEA] pt-5 text-sm font-semibold text-[#426C67]">
-                    <CheckCircle2 size={16} />
-                    {step.detail}
-                  </div>
-                </article>
-              </Reveal>
-            )
-          })}
-        </div>
-
+        {/* Call to action */}
         <Reveal delay={150}>
           <div className="mt-10 flex flex-col items-center justify-between gap-5 rounded-2xl border border-[#DCE7E1] bg-white/80 p-6 sm:flex-row sm:px-8">
             <div>
               <h3 className="text-lg font-bold text-[#101922]">
                 Ready to find the right doctor?
               </h3>
+
               <p className="mt-1 text-sm leading-6 text-[#57606D]">
                 Explore the directory and take the next step toward your care.
               </p>
@@ -122,7 +191,7 @@ export default function CareHighlights() {
 
             <Link
               to="/doctors"
-              className="motion-button inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#173B39] px-5 py-3.5 font-semibold text-white transition hover:bg-[#24514D] sm:w-auto"
+              className="motion-button group inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#173B39] px-5 py-3.5 font-semibold text-white transition hover:bg-[#24514D] sm:w-auto"
             >
               Browse doctors
               <ArrowRight
